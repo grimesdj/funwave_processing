@@ -136,6 +136,7 @@ for cc = 1:length(CASES)
         mask      = H>0.01;
         H(~mask)  = 0;
         Hmean     = max( mean(H,3), 0.1);
+        ETAmean   = mean(ETA,3);
         %
         % mask of "offshore" directed flow for exchange calculations
         iOFF      = (Umean+U)>0;
@@ -201,7 +202,7 @@ for cc = 1:length(CASES)
         ENS_mean_ambient(:,iter)  = mean( (VORT_mean(iY0,:,:)              ).^2.*H(iY0,:,:), [1 3])./mean( Hmean(iY0,:,:), 1);
         ENS_eddy_ambient(:,iter)  = mean( (VORT(iY0,:,:)                   ).^2.*H(iY0,:,:), [1 3])./mean( Hmean(iY0,:,:), 1);
         %
-        deta= mean(ETA(iY1,:),1)-mean(ETA(iY0,:),1);
+        deta= mean(ETAmean(iY1,:),1)-mean(ETAmean(iY0,:),1);
         dETA     (:,iter)= deta;
         Uscale   (iter)  = real( sqrt(-2*9.8*mean(deta(iX0))));
         Umax     (iter)  = max(U(iY1,iX1,:)+Umean(iY1,iX1,:), [], [1 3]);
@@ -294,7 +295,7 @@ for cc = 1:length(CASES)
             title(title_string,'fontsize',4,'interpreter','latex')
             if axisNum==1
                 ylabel('$(y-y_0)/l_c$ [~]','interpreter','latex')
-                xlabel('$(x-x_sl)/x_c$ [~]','interpreter','latex')                
+                xlabel('$(x-x_\mathrm{sl})/x_c$ [~]','interpreter','latex')                
             else
                 set(gca,'yticklabel',[])
             end
@@ -312,7 +313,7 @@ for cc = 1:length(CASES)
             title(title_string,'fontsize',4,'interpreter','latex')%            title(RUN,'fontsize',8)
             if axisNum==1
                 ylabel('$(y-y_0)/l_c$ [~]','interpreter','latex')
-                xlabel('$(x-x_sl)/x_c$ [~]','interpreter','latex')                
+                xlabel('$(x-x_\mathrm{sl})/x_c$ [~]','interpreter','latex')                
             else
                 set(gca,'yticklabel',[])
             end
@@ -332,7 +333,7 @@ for cc = 1:length(CASES)
             title(title_string,'fontsize',4,'interpreter','latex')%            title(RUN,'fontsize',8)
             if axisNum==1
                 ylabel('$(y-y_0)/l_c$ [~]','interpreter','latex')
-                xlabel('$(x-x_sl)/x_c$ [~]','interpreter','latex')                
+                xlabel('$(x-x_\mathrm{sl})/x_c$ [~]','interpreter','latex')                
             else
                 set(gca,'yticklabel',[])
             end
@@ -351,7 +352,7 @@ for cc = 1:length(CASES)
             title(title_string,'fontsize',4,'interpreter','latex')%            title(RUN,'fontsize',8)
             if axisNum==1
                 ylabel('$(y-y_0)/l_c$ [~]','interpreter','latex')
-                xlabel('$(x-x_sl)/x_c$ [~]','interpreter','latex')                
+                xlabel('$(x-x_\mathrm{sl})/x_c$ [~]','interpreter','latex')                
             else
                 set(gca,'yticklabel',[])
             end
@@ -381,7 +382,7 @@ for cc = 1:length(CASES)
             title(title_string,'fontsize',4,'interpreter','latex')            %            title(RUN,'fontsize',8)
             if axisNum==1
                 ylabel('$(y-y_0)/l_c$ [~]','interpreter','latex')
-                xlabel('$(x-x_sl)/x_c$ [~]','interpreter','latex')                
+                xlabel('$(x-x_\mathrm{sl})/x_c$ [~]','interpreter','latex')                
             else
                 set(gca,'yticklabel',[])
             end
@@ -412,7 +413,7 @@ for cc = 1:length(CASES)
                 xlabel('$\langle u\rangle$ [m/s]','interpreter','latex')
                 
                 figname = [figDIR,'mean_x_speed_',CASE,'_',RUN,'.png'];
-                exportgraphics(fig0,figname)
+                exportgraphics(fig0,figname,'resolution',600)
                 
                 figure(fig00);
                 cm    = cmocean('amp');
@@ -425,7 +426,7 @@ for cc = 1:length(CASES)
                        'fontsize',6,'tickdir','out')
                 xlabel('rms$(\bar{u})$ [m/s]','interpreter','latex')
                 figname = [figDIR,'rms_x_speed_',CASE,'_',RUN,'.png'];
-                exportgraphics(fig00,figname)
+                exportgraphics(fig00,figname,'resolution',600)
                 %%
                 figure(fig000);
                 cm    = cmocean('balance');
@@ -439,7 +440,7 @@ for cc = 1:length(CASES)
                 xlabel('$\langle v\rangle$ [m/s]','interpreter','latex')
                 
                 figname = [figDIR,'mean_y_speed_',CASE,'_',RUN,'.png'];
-                exportgraphics(fig000,figname)
+                exportgraphics(fig000,figname,'resolution',600)
                 %
                 figure(fig0000);
                 cm    = cmocean('amp');
@@ -452,7 +453,7 @@ for cc = 1:length(CASES)
                        'fontsize',6,'tickdir','out')
                 xlabel('rms$(\bar{v})$ [m/s]','interpreter','latex')
                 figname = [figDIR,'rms_y_speed_',CASE,'_',RUN,'.png'];
-                exportgraphics(fig0000,figname)
+                exportgraphics(fig0000,figname,'resolution',600)
                 %
                 
                 %
@@ -467,7 +468,7 @@ for cc = 1:length(CASES)
                        'fontsize',6,'tickdir','out')
                 xlabel('$\langle\omega\rangle$ [1/s]','interpreter','latex')
                 figname = [figDIR,'vorticity_',CASE,'_',RUN,'.png'];
-                exportgraphics(fig00000,figname)
+                exportgraphics(fig00000,figname,'resolution',600)
                 %
                 plotFlag=0;
                 axisNum =0;
