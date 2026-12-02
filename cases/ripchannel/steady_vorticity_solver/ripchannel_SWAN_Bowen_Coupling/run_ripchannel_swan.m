@@ -25,7 +25,7 @@ function wave = run_ripchannel_swan(info,opts)
 % directions: dir = 180 - info.Dp.
 
 if nargin < 2 || isempty(opts), opts = struct(); end
-opts = setdef(opts,'workDir',fullfile(pwd,'swan_ripchannel_run'));
+opts = setdef(opts,'workDir',fullfile('~/','swan_ripchannel_run'));
 opts = setdef(opts,'swanrun','swanrun');
 opts = setdef(opts,'runCommand','');
 opts = setdef(opts,'parallel','');       % e.g. '-omp 4' or '-mpi 8'

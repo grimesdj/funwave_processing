@@ -38,6 +38,7 @@ wave = run_ripchannel_swan(info,swanOpts);
 % Use SWAN FORCE = -div(S) directly in Bowen's nonlinear momentum balance.
 bowenOpts = struct();
 bowenOpts.waveData = wave;
+bowenOpts.saveFile = fullfile(info.archiveDIR,'swan_theory');
 bowenOpts.friction = 'bottom';
 bowenOpts.bottomDrag = 0.02;
 bowenOpts.cfl = 0.10;
