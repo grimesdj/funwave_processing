@@ -15,7 +15,13 @@ if ~exist('grid','var')
 % $$$     lclROOT = ['/data2/ripchannel/',run,filesep];
 end
 cmsROOT = '/scratch/grimesdj/ripchannel/';
-lclROOT = '/data2/ripchannel/';
+
+[~,usr] = system('whoami');
+if strcmp(usr(1:end-1),'derek')
+    lclROOT = '/data2/ripchannel/';
+else
+    lclROOT = pwd;
+end
 
 
 infoFile = sprintf([lclROOT,run,filesep,'mat_data/ripchannel_run_info_%s_%s.mat'],grid,runWAVES);

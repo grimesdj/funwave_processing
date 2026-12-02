@@ -1,0 +1,21 @@
+! COAWST MCT ROMS + SWAN coupling: edit paths if running elsewhere.
+! COAWST main branch nomenclature, verified against Inlet_test/Coupled.
+! Total MPI ranks = NnodesWAV + NnodesOCN = 8 (example only).
+NnodesATM = 0
+NnodesWAV = 2
+NnodesOCN = 6
+NnodesHYD = 0
+TI_ATM2WAV = 0.0d0
+TI_ATM2OCN = 0.0d0
+TI_WAV2ATM = 0.0d0
+TI_WAV2OCN = 30.0d0
+TI_OCN2WAV = 30.0d0
+TI_OCN2ATM = 0.0d0
+TI_OCN2HYD = 0.0d0
+TI_HYD2OCN = 0.0d0
+ATM_name = namelist.input
+WAV_name = swan_ripchannel.in
+OCN_name = ocean_ripchannel.in
+HYD_name = hydro.namelist
+! This weights file is NOT included. Use your COAWST branch SCRIP workflow.
+SCRIP_COAWST_NAME = scrip_weights_ripchannel.nc

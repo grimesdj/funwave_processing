@@ -36,16 +36,22 @@ function out = ripchannel_bowen_nonlinear(info,opts)
 %   opts.nu             horizontal eddy viscosity [m^2/s], default 2
 %   opts.bottomDrag     Bowen linear drag parameter cL [m/s], default 0.02
 %   opts.hmin           minimum wet depth [m], default 0.20
-%   opts.cfl             pseudo-time CFL number, default 0.30
+%   opts.cfl             multidimensional pseudo-time CFL, default 0.20
 %   opts.maxIter         maximum iterations, default 60000
 %   opts.checkEvery      convergence check interval, default 100
 %   opts.tol             normalized steady residual tolerance, default 1e-6
-%   opts.relax           update under-relaxation, default 0.8
+%   opts.relax           update under-relaxation, default 0.5
+%   opts.useLinearInitialGuess  initialize with linear-theory U, default false
+%   opts.forcingRampIterations  iterations to ramp wave forcing, default 300
+%   opts.maxEtaIncrement       max free-surface change per step [m], default 0.05
+%   opts.maxVelocityIncrement  max velocity change per step [m/s], default 0.10
 %   opts.spongeFraction  offshore sponge fraction of x-domain, default 0.12
 %   opts.spongeStrength  maximum sponge rate [1/s], default 0.05
 %   opts.doPlot          make plots, default true
 %   opts.saveFile        MAT-file output path, default ''
 %   opts.verbose         print iteration diagnostics, default true
+%   opts.waveData        SWAN wave structure returned by run_ripchannel_swan
+%   opts.waveDataFile    MAT-file containing variable `wave` from SWAN driver
 %
 % OUTPUT
 %   out.x,out.y,out.d,out.h,out.eta,out.Ux,out.Uy,out.omega
@@ -72,16 +78,22 @@ opts = setdef(opts,'friction','bottom');
 opts = setdef(opts,'nu',2.0);
 opts = setdef(opts,'bottomDrag',0.02);
 opts = setdef(opts,'hmin',0.20);
-opts = setdef(opts,'cfl',0.30);
+opts = setdef(opts,'cfl',0.20);
 opts = setdef(opts,'maxIter',60000);
 opts = setdef(opts,'checkEvery',100);
 opts = setdef(opts,'tol',1e-6);
-opts = setdef(opts,'relax',0.8);
+opts = setdef(opts,'relax',0.5);
+opts = setdef(opts,'useLinearInitialGuess',false);
+opts = setdef(opts,'forcingRampIterations',300);
+opts = setdef(opts,'maxEtaIncrement',0.05);
+opts = setdef(opts,'maxVelocityIncrement',0.10);
 opts = setdef(opts,'spongeFraction',0.12);
 opts = setdef(opts,'spongeStrength',0.05);
 opts = setdef(opts,'doPlot',true);
 opts = setdef(opts,'saveFile','');
 opts = setdef(opts,'verbose',true);
+opts = setdef(opts,'waveData',[]);
+opts = setdef(opts,'waveDataFile','');
 
 req = {'x','y','h','Hs','Tp'};
 for k=1:numel(req)
@@ -104,21 +116,32 @@ if strcmp(friction,'eddy') && nuEff<=0
     error('nu must be positive for friction=''eddy''.');
 end
 
-% Generate the same directional wave field and grid coarsening used by the
-% preceding linear theory routine. The linear currents are only an initial
-% guess; the final solution is from the nonlinear equations below.
-wopt.source = 'bowen';
-wopt.theta0 = fielddef(info,'Dp',0);
-wopt.spread = fielddef(info,'spread',0);
-wopt.ndir = opts.ndir;
-wopt.gamma = opts.gamma;
-wopt.nu = max(opts.nu,0.1);
-wopt.drag = 0.03;
-wopt.hmin = opts.hmin;
-wopt.maxCells = opts.maxCells;
-wopt.doPlot = false;
-wopt.saveFile = '';
-wave = ripchannel_theory_circulation(info,wopt);
+% Obtain wave forcing either from a SWAN coupling structure/file or from
+% the earlier reduced directional-wave model. SWAN FORCE is -div(S), in
+% N/m^2, and is used directly below; no second stress differentiation is
+% performed in that branch.
+if ~isempty(opts.waveDataFile)
+    tmp = load(opts.waveDataFile);
+    if isfield(tmp,'wave'), wave = tmp.wave; else, wave = tmp; end
+elseif ~isempty(opts.waveData)
+    wave = opts.waveData;
+else
+    wopt.source = 'bowen';
+    wopt.theta0 = fielddef(info,'Dp',0);
+    wopt.spread = fielddef(info,'spread',0);
+    wopt.ndir = opts.ndir;
+    wopt.gamma = opts.gamma;
+    wopt.nu = max(opts.nu,0.1);
+    wopt.drag = 0.03;
+    wopt.hmin = opts.hmin;
+    wopt.maxCells = opts.maxCells;
+    wopt.doPlot = false;
+    wopt.saveFile = '';
+    wave = ripchannel_theory_circulation(info,wopt);
+end
+if ~all(isfield(wave,{'x','y','h'}))
+    error('waveData must contain x, y and h fields.');
+end
 
 x = wave.x(:)'; y = wave.y(:); d = double(wave.h);
 [ny,nx] = size(d);
@@ -131,26 +154,54 @@ if abs(max(diff(x))-min(diff(x))) > 1e-6*dx || ...
     error('This solver requires uniformly spaced x and y coordinates.');
 end
 
+% Keep the original bed for its gradient, but use a zeroed hydrodynamic
+% depth in dry cells. Replacing land elevations by zero before taking the
+% bed gradient creates an artificial slope discontinuity at the shoreline.
+dBed = d;
+dBed(~isfinite(dBed)) = 0;
 % Fixed land mask. Wet/dry motion is not included in this steady solver.
 wet = isfinite(d) & d > opts.hmin;
 d(~wet) = 0;
 if nnz(wet) < 20, error('Too few wet cells after applying hmin.'); end
 
-% Bowen radiation-stress force per unit mass. S has units N/m, so
-% -div(S)/(rho*h) is a horizontal acceleration.
-g = 9.81; rho = 1025;
-[Sxx,Sxy,Syy] = deal(wave.Sxx,wave.Sxy,wave.Syy);
-Sxx(~wet)=0; Sxy(~wet)=0; Syy(~wet)=0;
-divSx = ddx(Sxx,dx) + ddy_periodic(Sxy,dy);
-divSy = ddx(Sxy,dx) + ddy_periodic(Syy,dy);
-Fx = -divSx ./ (rho .* max(d,opts.hmin));
-Fy = -divSy ./ (rho .* max(d,opts.hmin));
+% Wave forcing. SWAN FORCE is -div(S) per unit horizontal area (N/m^2).
+% The original reduced model instead supplies Sxx/Sxy/Syy, which are
+% differentiated here. Both branches are converted to consistent force
+% accelerations for diagnostics; the momentum update uses force/rho.
+g = fielddef(wave,'gravity',9.81); rho = fielddef(wave,'rho',1025);
+useSWAN = isfield(wave,'forceX') && isfield(wave,'forceY');
+if useSWAN
+    forceX = orientWaveField(wave.forceX,ny,nx,'forceX');
+    forceY = orientWaveField(wave.forceY,ny,nx,'forceY');
+    forceX(~wet)=0; forceY(~wet)=0;
+    divSx = -forceX; divSy = -forceY;
+    Sxx = []; Sxy = []; Syy = [];
+    Fx = forceX ./ (rho .* max(d,opts.hmin));
+    Fy = forceY ./ (rho .* max(d,opts.hmin));
+else
+    if ~all(isfield(wave,{'Sxx','Sxy','Syy'}))
+        error('Wave data must provide forceX/forceY (SWAN) or Sxx/Sxy/Syy.');
+    end
+    [Sxx,Sxy,Syy] = deal(wave.Sxx,wave.Sxy,wave.Syy);
+    Sxx(~wet)=0; Sxy(~wet)=0; Syy(~wet)=0;
+    divSx = ddx(Sxx,dx) + ddy_periodic(Sxy,dy);
+    divSy = ddx(Sxy,dx) + ddy_periodic(Syy,dy);
+    forceX = -divSx; forceY = -divSy;
+    Fx = forceX ./ (rho .* max(d,opts.hmin));
+    Fy = forceY ./ (rho .* max(d,opts.hmin));
+end
 Fx(~wet)=0; Fy(~wet)=0;
 
 % Surface elevation and depth-integrated transports Q=(eta,hu,hv).
+% Start from rest by default. The separate linear solver's velocity field
+% may not satisfy the nonlinear boundary/continuity constraints.
 eta = zeros(ny,nx);
-Ux = wave.Ux; Uy = wave.Uy;
-Ux(~isfinite(Ux))=0; Uy(~isfinite(Uy))=0;
+if opts.useLinearInitialGuess && isfield(wave,'Ux') && isfield(wave,'Uy')
+    Ux = wave.Ux; Uy = wave.Uy;
+    Ux(~isfinite(Ux))=0; Uy(~isfinite(Uy))=0;
+else
+    Ux = zeros(ny,nx); Uy = zeros(ny,nx);
+end
 Ux(~wet)=0; Uy(~wet)=0;
 % No-normal flow at shore/offshore ends; the offshore sponge handles the
 % transition from the active surf zone to the far-field boundary.
@@ -184,9 +235,13 @@ for it = 1:opts.maxIter
     u(wet)=Ux(wet); v(wet)=Uy(wet);
     qx = h.*u; qy = h.*v;
 
-    cmax = max(sqrt(g*h(wet)));
-    umax = max(sqrt(u(wet).^2+v(wet).^2));
-    dtWave = opts.cfl*min(dx,dy)/max(cmax+umax,1e-6);
+    c = sqrt(g*h);
+    aX = max(abs(u(wet)) + c(wet));
+    aY = max(abs(v(wet)) + c(wet));
+    % Multidimensional explicit CFL: account for propagation in both x
+    % and y. Using min(dx,dy)/(cmax+umax) alone is too permissive on a
+    % genuinely 2-D grid.
+    dtWave = opts.cfl / max(aX/dx + aY/dy,1e-8);
     if nuEff > 0
         dtVisc = 0.20/(nuEff*(1/dx^2+1/dy^2));
     else
@@ -198,23 +253,38 @@ for it = 1:opts.maxIter
     % eta=0, U=0 over the actual bathymetry d(x,y). This avoids numerical
     % diffusion of the nonuniform still-water depth.
     [F1,F2,F3,G1,G2,G3] = fluxes_rusanov(eta,qx,qy,h,d,wet,u,v,g,dx,dy);
+    % G(j,:) is the flux through the +y face of cell j. The divergence
+    % in cell j is G(j)-G(j-1), not G(j+1)-G(j). The latter shifts the
+    % alongshore momentum and mass tendencies by one grid row.
     divQ = (F1(:,2:end)-F1(:,1:end-1))/dx + ...
-           (G1([2:end 1],:)-G1)/dy;
+           (G1-circshift(G1,[1 0]))/dy;
     divMx = (F2(:,2:end)-F2(:,1:end-1))/dx + ...
-            (G2([2:end 1],:)-G2)/dy;
+            (G2-circshift(G2,[1 0]))/dy;
     divMy = (F3(:,2:end)-F3(:,1:end-1))/dx + ...
-            (G3([2:end 1],:)-G3)/dy;
+            (G3-circshift(G3,[1 0]))/dy;
 
-    ddxBed = ddx(d,dx); ddyBed = ddy_periodic(d,dy);
+    ddxBed = ddx(dBed,dx); ddyBed = ddy_periodic(dBed,dy);
     lapU = laplacian_periodic_y(u,dx,dy);
     lapV = laplacian_periodic_y(v,dx,dy);
     % Bowen's linear bottom-friction parameterization is proportional to
     % velocity divided by total depth in the primitive momentum equation.
     % Multiplication by h gives -cL*U in the transport equations.
     rhsEta = -divQ;
-    rhsMx = -divMx + g.*eta.*ddxBed - divSx./rho ...
+    % Smoothly ramp the fixed wave forcing from zero to full strength.
+    % This is a continuation aid; the converged problem has ramp=1.
+    if opts.forcingRampIterations > 0
+        ramp = min(1,it/opts.forcingRampIterations);
+        % Smooth cosine ramp
+        waveRamp = 0.5*(1-cos(pi*ramp));
+    else
+        waveRamp = 1;
+    end
+    % SWAN FORCE = -div(S) in N/m^2; dividing by rho gives the
+    % conservative depth-integrated momentum tendency. The alternative
+    % branch obtains the same quantity as -div(Sxx,Sxy,Syy)/rho.
+    rhsMx = -divMx + g.*eta.*ddxBed + waveRamp*forceX./rho ...
             - dragEff.*u + nuEff.*h.*lapU;
-    rhsMy = -divMy + g.*eta.*ddyBed - divSy./rho ...
+    rhsMy = -divMy + g.*eta.*ddyBed + waveRamp*forceY./rho ...
             - dragEff.*v + nuEff.*h.*lapV;
 
     % Offshore sponge: relaxation toward still water and zero current.
@@ -233,15 +303,37 @@ for it = 1:opts.maxIter
     uDot(~wet)=0; vDot(~wet)=0;
 
     % Residual uses the physical tendencies before under-relaxation.
-    rnow = max([max(abs(etaDot(wet))), ...
-                max(abs(uDot(wet)))*min(dx,dy)/max(cmax,1e-6), ...
-                max(abs(vDot(wet)))*min(dx,dy)/max(cmax,1e-6)]);
-    if ~isfinite(rnow), error('Non-finite residual at iteration %d.',it); end
+    cmax = max(c(wet));
+    % Separate normalized residual components
+    rEta = max(abs(etaDot(wet)));
+    rUx = max(abs(uDot(wet))) * ...
+          min(dx,dy)/max(cmax,1e-6);
+    rUy = max(abs(vDot(wet))) * ...
+          min(dx,dy)/max(cmax,1e-6);
+    rnow = max([rEta,rUx,rUy]);
+% $$$     rnow = max([max(abs(etaDot(wet))), ...
+% $$$                 max(abs(uDot(wet)))*min(dx,dy)/max(cmax,1e-6), ...
+% $$$                 max(abs(vDot(wet)))*min(dx,dy)/max(cmax,1e-6)]);
+    if ~isfinite(rnow)
+        error(['Non-finite residual at iteration %d. max|eta|=%.3e m, ', ...
+               'max|u|=%.3e m/s, max|v|=%.3e m/s, min(h)=%.3e m.'], ...
+               it,max(abs(eta(wet))),max(abs(u(wet))), ...
+               max(abs(v(wet))),min(h(wet)));
+    end
+
+    % Limit per-step changes as an additional guard against a nonlinear
+    % excursion. This does not replace the CFL/viscous stability limits.
+    dEtaTry = opts.relax*dt*max(abs(etaDot(wet)));
+    dUTry = opts.relax*dt*max([abs(uDot(wet));abs(vDot(wet))]);
+    stepScale = min([1, ...
+        opts.maxEtaIncrement/max(dEtaTry,eps), ...
+        opts.maxVelocityIncrement/max(dUTry,eps)]);
+    dtStep = dt*stepScale;
 
     % Forward pseudo-time step with under-relaxation.
-    etaNew = eta + opts.relax*dt*etaDot;
-    uNew = u + opts.relax*dt*uDot;
-    vNew = v + opts.relax*dt*vDot;
+    etaNew = eta + opts.relax*dtStep*etaDot;
+    uNew = u + opts.relax*dtStep*uDot;
+    vNew = v + opts.relax*dtStep*vDot;
     etaNew(~wet)=0; uNew(~wet)=0; vNew(~wet)=0;
     % Do not allow the fixed wet mask to become shallower than hmin.
     etaNew(wet)=max(etaNew(wet),opts.hmin-d(wet)+1e-5);
@@ -251,21 +343,42 @@ for it = 1:opts.maxIter
     % Closed offshore edge and smooth sponge just landward of it.
     uNew(:,end)=0; vNew(:,end)=0; etaNew(:,end)=0;
 
-    lastChange = max([max(abs(etaNew(wet)-eta(wet))), ...
-                      max(abs(uNew(wet)-u(wet))), ...
-                      max(abs(vNew(wet)-v(wet)))]);
+    lastEtaChange = max(abs(etaNew(wet)-eta(wet)));
+    lastUChange = max(abs(uNew(wet)-u(wet)));
+    lastVChange = max(abs(vNew(wet)-v(wet)));
+    lastChange = max([lastEtaChange,lastUChange,lastVChange]);
     eta=etaNew; Ux=uNew; Uy=vNew;
 
     if mod(it,opts.checkEvery)==0 || it==1
         ncheck=ncheck+1;
-        if isnan(res0), res0=max(rnow,1e-14); end
-        resHist(ncheck)=rnow/res0;
-        dtHist(ncheck)=dt;
-        if opts.verbose
-            fprintf('Bowen nonlinear: iter %6d, residual %.3e, change %.3e, dt %.3e s\n', ...
-                it,resHist(ncheck),lastChange,dt);
+        % Establish the residual reference only after full wave forcing is
+        % applied, otherwise the startup ramp makes the normalized residual
+        % appear to grow simply because the forcing is being increased.
+        if isnan(res0) && waveRamp >= 1
+            res0=max(rnow,1e-14);
         end
-        if resHist(ncheck)<opts.tol && lastChange<opts.tol*max(1,max(abs([Ux(wet);Uy(wet)])))
+        if isnan(res0)
+            resHist(ncheck)=NaN;
+        else
+            resHist(ncheck)=rnow/res0;
+        end
+        dtHist(ncheck)=dtStep;
+        if opts.verbose
+            fprintf(['Bowen nonlinear: Iter %6d | R=%8.3e | ', ...
+         'Reta=%8.3e | Rx=%8.3e | Ry=%8.3e | ', ...
+         'dEta=%8.3e | dUx=%8.3e | dUy=%8.3e | ', ...
+         'dt=%8.3e\n'], ...
+         it,resHist(ncheck), ...
+         rEta/res0,rUx/res0,rUy/res0, ...
+         lastEtaChange,lastUChange,lastVChange,dtStep);
+% $$$             fprintf(['Bowen nonlinear: iter %6d, residual %.3e, ', ...
+% $$$                      'dEta %.3e m, dUx %.3e m/s, dUy %.3e m/s, ', ...
+% $$$                      'dt %.3e s, ramp %.2f\n'], ...
+% $$$                 it,resHist(ncheck),lastEtaChange,lastUChange, ...
+% $$$                 lastVChange,dtStep,waveRamp);
+        end
+        if ~isnan(res0) && resHist(ncheck)<opts.tol && ...
+                lastChange<opts.tol*max(1,max(abs([Ux(wet);Uy(wet)])))
             converged=true;
             break
         end
@@ -283,11 +396,22 @@ out = struct();
 out.x=x; out.y=y; out.d=d; out.h=h; out.eta=eta; out.wet=wet;
 out.Ux=Ux; out.Uy=Uy; out.omega=omega;
 out.Sxx=Sxx; out.Sxy=Sxy; out.Syy=Syy;
+out.waveForceX=forceX; out.waveForceY=forceY;
 out.Fwave_x=Fx; out.Fwave_y=Fy;
+if isfield(wave,'Dissurf'), out.DISSURF=wave.Dissurf; else, out.DISSURF=[]; end
+if isfield(wave,'Qb'), out.QB=wave.Qb; else, out.QB=[]; end
+if isfield(wave,'BonnetonD'), out.BonnetonD=wave.BonnetonD; else, out.BonnetonD=[]; end
+if isfield(wave,'BonnetonFx'), out.BonnetonFx=wave.BonnetonFx; out.BonnetonFy=wave.BonnetonFy; end
+out.waveSource=fielddef(wave,'source','reduced-directional');
+if isfield(wave,'Hsig'), out.Hsig=wave.Hsig; else, out.Hsig=[]; end
+if isfield(wave,'Dir'), out.waveDir=wave.Dir; else, out.waveDir=[]; end
 out.iterations=it; out.converged=converged;
 out.residualHistory=resHist(1:ncheck);
 out.dtHistory=dtHist(1:ncheck);
-out.lastChange=lastChange; out.options=opts;
+out.lastChange=lastChange;
+out.lastEtaChange=lastEtaChange;
+out.lastUxChange=lastUChange; out.lastUyChange=lastVChange;
+out.options=opts;
 out.effectiveFriction=friction; out.effectiveNu=nuEff; out.effectiveBottomDrag=dragEff;
 out.wave=wave;
 if ~converged
@@ -362,6 +486,13 @@ z(:,1)=(a(:,2)-a(:,1))/dx^2;
 z(:,end)=(a(:,end-1)-a(:,end))/dx^2;
 z=z+(circshift(a,[-1 0])-2*a+circshift(a,[1 0]))/dy^2;
 end
+function a=orientWaveField(a,ny,nx,name)
+a=squeeze(double(a));
+if isequal(size(a),[ny nx]), return; end
+if isequal(size(a),[nx ny]), a=a'; return; end
+error('wave.%s has size %s; expected [%d %d].',name,mat2str(size(a)),ny,nx);
+end
+
 function s=setdef(s,n,v)
 if ~isfield(s,n) || isempty(s.(n)), s.(n)=v; end
 end

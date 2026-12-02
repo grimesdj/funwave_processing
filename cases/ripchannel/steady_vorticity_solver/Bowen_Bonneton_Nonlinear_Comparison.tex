@@ -1,0 +1,245 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,bm,mathtools}
+\usepackage{booktabs,tabularx,array,longtable}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{fancyhdr}
+\usepackage{siunitx}
+\usepackage[most]{tcolorbox}
+
+\definecolor{navy}{RGB}{29,55,84}
+\definecolor{teal}{RGB}{30,111,120}
+\definecolor{pale}{RGB}{239,245,248}
+\hypersetup{colorlinks=true,linkcolor=navy,citecolor=teal,urlcolor=teal}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{Wave-driven rip-current circulation}
+\rhead{Bowen--Bonneton comparison}
+\cfoot{\thepage}
+\setlength{\headheight}{14pt}
+\setlist[itemize]{leftmargin=1.5em,itemsep=2pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=1.7em,itemsep=2pt,topsep=3pt}
+\newcommand{\U}{\bm U}
+\newcommand{\F}{\bm F}
+\newcommand{\Sstress}{\bm S}
+\newcommand{\ek}{\bm e_k}
+\newcommand{\grad}{\nabla}
+\newcommand{\divg}{\nabla\!\cdot}
+\newcommand{\curl}{\nabla\!\times}
+\newcommand{\om}{\omega}
+\newcommand{\hmean}{\bar h}
+\newcommand{\etabar}{\bar\zeta}
+\newcommand{\Ubar}{\bar{\bm U}}
+\newcommand{\cL}{c_L}
+
+\title{\vspace{-1.2em}\textcolor{navy}{Wave-Averaged Rip-Current Models:}\\[3pt]
+\large Bowen (1969), the Nonlinear Shallow-Water Solver, and Bonneton et al. (2010)}
+\author{Technical note for the SWAN--Bowen rip-channel experiments}
+\date{\today}
+
+\begin{document}
+\maketitle
+\vspace{-1.0em}
+
+\begin{tcolorbox}[colback=pale,colframe=teal,boxrule=0.7pt,arc=2mm]
+\textbf{Main point.} Bowen's closed-form solution is an analytical solution of a deliberately linearized, idealized rip-current problem. The MATLAB algorithm instead attempts to solve the coupled, nonlinear, depth-averaged shallow-water mass and momentum equations over the supplied two-dimensional bathymetry. Bonneton et al. take a complementary route: they derive a mean-vorticity equation that isolates the rotational forcing associated with differential wave-breaking dissipation. The numerical formulation is more general in geometry and retained dynamics, but it is not automatically more accurate; it must converge and its forcing, closures, and boundary conditions must be validated.
+\end{tcolorbox}
+
+\section{Common notation and coordinate convention}
+Let $x$ increase offshore and $y$ increase alongshore. The depth is positive downward, $d(x,y)$; the mean free-surface anomaly is $\eta$; the total mean depth is
+\begin{equation}
+ h(x,y,\tau)=d(x,y)+\eta(x,y,\tau),\qquad \U=(u,v),
+\end{equation}
+where $u>0$ is offshore and $v$ is in the positive alongshore direction. The vertical relative vorticity is
+\begin{equation}
+ \om=\frac{\partial v}{\partial x}-\frac{\partial u}{\partial y}.
+\end{equation}
+The wave radiation-stress tensor is $\Sstress$, and the conventional wave force per unit horizontal area is
+\begin{equation}
+ \F_{\rm wave}=-\divg\Sstress.
+ \label{eq:waveforce}
+\end{equation}
+
+\section{Bowen (1969): governing equations and analytical reduction}
+\subsection{Depth-averaged equations}
+Bowen starts from steady, depth-independent horizontal currents, hydrostatic pressure, constant density, and negligible Coriolis force and wave--current feedback. In compact form, the steady equations are
+\begin{align}
+ (\U\cdot\grad)\U&=-g\grad\eta+\bm R+\bm F_w, \label{eq:bowenmom}\\
+ \divg(h\U)&=0. \label{eq:bowenmass}
+\end{align}
+Here $\bm R$ is the frictional acceleration and $\bm F_w$ denotes wave forcing per unit mass. With the radiation-stress convention in \eqref{eq:waveforce}, $\bm F_w=-(\rho h)^{-1}\divg\Sstress$ when written as a primitive (velocity) equation.
+
+Bowen introduces a transport streamfunction $\psi$ so that
+\begin{equation}
+ hu=-\frac{\partial\psi}{\partial y},\qquad
+ hv=\frac{\partial\psi}{\partial x}.
+ \label{eq:bowenpsi}
+\end{equation}
+Equation \eqref{eq:bowenpsi} satisfies continuity identically. Taking the curl of the momentum equations eliminates the pressure gradient. Before substituting the streamfunction and friction closure, the resulting shallow-water vorticity balance can be written
+\begin{equation}
+ \frac{D\om}{Dt}+\om\,\divg\U
+ =\left[\curl(\bm R+\bm F_w)\right]_z,
+ \qquad \frac{D}{Dt}=\frac{\partial}{\partial t}+\U\cdot\grad.
+ \label{eq:pv-vort}
+\end{equation}
+The continuity equation gives $Dh/Dt=-h\,\divg\U$. Combining this with \eqref{eq:pv-vort} yields
+\begin{equation}
+ \boxed{\frac{D}{Dt}\left(\frac{\om}{h}\right)
+ =\frac{1}{h}\left[\curl(\bm R+\bm F_w)\right]_z.}
+ \label{eq:pv}
+\end{equation}
+Thus, absent friction and rotational wave forcing, shallow-water potential vorticity $\om/h$ is conserved along streamlines. Bowen then substitutes the transport streamfunction \eqref{eq:bowenpsi} and the friction closures to obtain his nonlinear vorticity/streamfunction equation (his equation 28). The nonlinear advection term redistributes vorticity: in the frictionless limit, movement from shallow to deeper water can contract streamlines and concentrate an offshore current.
+
+\subsection{How the closed-form solution is obtained}
+Bowen does not solve the full nonlinear equation analytically. He linearizes the problem and adopts an idealized geometry and forcing. In particular, the bathymetry is approximated by a plane beach, the longshore variation in wave height is small and sinusoidal,
+\begin{equation}
+ H(y)=H_m\left[1+\epsilon\cos(ky)\right],\qquad \epsilon\ll1,
+ \label{eq:bowen-wave}
+\end{equation}
+and nonlinear advection is neglected in obtaining the closed-form circulation. With the linear bottom-friction closure, the reduced streamfunction equation is second order in the cross-shore coordinate. Its forced surf-zone solution is matched to a bounded offshore solution at the breaker line. Bowen gives the resulting analytical expressions in his equations (35)--(36); an eddy-viscosity closure instead leads to a fourth-order linear problem.
+
+Thus the closed form is a valuable benchmark for the response to a sinusoidal longshore wave-height perturbation, but it is not the solution of the full nonlinear equations that Bowen first writes down. It relies on small perturbations, idealized bathymetry, prescribed breaker-line geometry, and linearization.
+
+\section{The MATLAB algorithm: nonlinear shallow-water relaxation}
+\subsection{Conservative formulation}
+The numerical solver evolves the mean free surface and depth-integrated momentum in pseudo-time $\tau$. Its continuity equation is
+\begin{equation}
+ \frac{\partial\eta}{\partial\tau}+\divg(h\U)=0.
+ \label{eq:num-cont}
+\end{equation}
+A well-balanced conservative momentum form, consistent with the implementation, is
+\begin{equation}
+ \frac{\partial(h\U)}{\partial\tau}
+ +\divg\!\left(h\U\otimes\U+\frac{g}{2}(h^2-d^2)\bm I\right)
+ =g\eta\grad d+\frac{\F_{\rm wave}}{\rho}
+ -\cL\U+\nu h\nabla^2\U.
+ \label{eq:num-mom}
+\end{equation}
+The hydrostatic pressure flux is written as a perturbation relative to the still-water depth $d$. This permits a resting state over variable bathymetry without a spurious pressure-gradient imbalance. The term $-\cL\U$ corresponds to Bowen's linear bottom-friction closure after multiplying the primitive momentum equation by $h$. Alternatively, the code can use horizontal eddy viscosity $\nu$; activating both is a sensitivity option rather than Bowen's original alternative-closure setup.
+
+\subsection{Numerical solution procedure}
+Equations \eqref{eq:num-cont}--\eqref{eq:num-mom} are advanced in pseudo-time until the steady tendencies become small. The present implementation uses:
+\begin{itemize}
+ \item finite-volume fluxes with a local Lax--Friedrichs/Rusanov numerical flux;
+ \item a multidimensional CFL timestep and a viscous timestep restriction when eddy viscosity is active;
+ \item under-relaxation and a gradual ramp of the fixed SWAN wave forcing;
+ \item periodic alongshore boundaries, fixed wet/dry cells, closed cross-shore edges, and an offshore damping sponge.
+\end{itemize}
+At convergence, $\partial_\tau\eta=0$ and $\partial_\tau(h\U)=0$, and the scheme approximates the steady nonlinear shallow-water equations. Unlike the streamfunction formulation, mass conservation is enforced by the continuity equation and the free-surface anomaly is solved as part of the coupled system.
+
+\subsection{What this adds relative to Bowen's closed form}
+For a given SWAN wave field, the numerical method can retain nonlinear advection, calculate the free-surface/set-up response, and use the actual two-dimensional bar--channel bathymetry without assuming a small sinusoidal longshore perturbation. It can therefore represent multiple channels, non-sinusoidal bathymetric features, spatially varying wave forcing, and interactions between adjacent circulation cells.
+
+These are advantages in scope, not guarantees of accuracy. The current model still assumes a depth-uniform mean current and hydrostatic pressure; it uses a steady, externally prescribed wave forcing; it does not include wave--current feedback, individual-wave dynamics, moving wet/dry boundaries, or morphodynamics. Its cross-shore boundary and sponge are numerical choices. Most importantly, a rising residual or failure to converge means that a steady solution has not yet been established. A non-converged output should not be interpreted as a physical steady circulation.
+
+\section{Bonneton et al. (2010): a vorticity equation driven by breaking}
+\subsection{Wave-averaged mean-flow equations}
+Bonneton et al. begin from vertically integrated, time-averaged mass and momentum budgets. Their equations (4)--(5) separate mean-current momentum from wave momentum. In their notation,
+\begin{align}
+ \frac{\partial\hmean}{\partial t}+\divg(\hmean\Ubar)
+ &=-\divg\widetilde{\bm M}, \label{eq:bon-mass}\\
+ \frac{\partial(\hmean\Ubar)}{\partial t}
+ +\divg(\hmean\Ubar\otimes\Ubar)
+ +g\hmean\grad\etabar
+ &=\widetilde{\bm F}. \label{eq:bon-mom}
+\end{align}
+The wave force includes a dissipative contribution, wave-momentum and wave-kinetic-energy terms, and turbulent momentum diffusion. Rewriting the mean momentum equation in non-conservative form and taking its curl removes the pressure gradient and scalar-gradient terms. They obtain
+\begin{equation}
+ \boxed{\frac{\partial\om}{\partial t}
+ +\divg(\om\bm U_T)
+ =\nu_t\nabla^2\om+\curl(D\ek).}
+ \label{eq:bon-vort}
+\end{equation}
+Here $\bm U_T=\overline{\bm M}/\hmean$ is the mean transport velocity, including the contribution of wave momentum, and $\nu_t$ is a constant eddy viscosity in their simplified closure. The forcing $\curl(D\ek)$ is the rotational part of the dissipative wave force. A spatial gradient of $D$ produces vorticity when it is not aligned with the propagation direction.
+
+\subsection{Dissipative force: parameterization and shock expression}
+In the wave-averaged formulation, Bonneton et al. give the approximate dissipative-force magnitude
+\begin{equation}
+ D=\frac{gH^3}{4c_\phi T\hmean^2},
+ \label{eq:bon-D-param}
+\end{equation}
+where $H$ is wave height, $T$ is wave period, and $c_\phi$ is phase speed. This is related to an energy-dissipation estimate by conversion of the dissipated wave momentum to a mean-flow force.
+
+They then derive a more explicit expression from nonlinear shallow-water shock theory. Applying mass and momentum jump conditions across a bore gives
+\begin{equation}
+ D=\frac{g(h_2-h_1)^3}{4c_bT h_2h_1},
+ \label{eq:bon-D-shock}
+\end{equation}
+where $h_1$ and $h_2$ are depths ahead of and behind the bore and $c_b$ is bore speed. The shock expression does not require the same ad hoc estimate of breaking dissipation as \eqref{eq:bon-D-param}, but it requires the bore states and speed to be known or modeled. Bonneton et al. show that the parameterized expression is recovered approximately for saturated breakers with a linear phase-speed estimate of bore celerity.
+
+\subsection{Physical interpretation for a bar--rip bathymetry}
+For waves that break more intensely over the shoals than in the deeper rip channel, $D$ varies strongly in the alongshore direction near the channel margins. The curl term in \eqref{eq:bon-vort} then generates counter-rotating vorticity on either side of the channel. The associated circulation has shoreward flow over the bars and an offshore jet through the channel. This is the central mechanism illustrated in Bonneton et al.'s Figure 3.
+
+\section{Direct comparison and relationship between the forcings}
+The three formulations are related but are not interchangeable.
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.18\textwidth}XXX@{}}
+\toprule
+ & \textbf{Bowen closed form} & \textbf{Nonlinear MATLAB solver} & \textbf{Bonneton et al.}\\
+\midrule
+Primary equation & Linearized streamfunction/vorticity problem & Coupled nonlinear mass and momentum equations & Mean vorticity transport\\
+Wave forcing & Prescribed radiation-stress forcing & SWAN $-\divg\Sstress$ & Differential breaking force $D\ek$\\
+Nonlinearity & Neglected in closed-form solution & Mean-current advection retained & Vorticity advection retained through $\divg(\om\bm U_T)$\\
+Bathymetry & Idealized plane beach & Actual two-dimensional bathymetry & General 2-D setting in principle\\
+Breaking & Prescribed longshore breaker-height variation & SWAN breaking and radiation-stress field & Parameterized $D$ or shock-derived $D$\\
+Mixing/friction & Linear bottom friction or eddy viscosity & Linear bottom friction or horizontal eddy viscosity & Vorticity eddy diffusion in the simplified equation\\
+Main output & Analytical streamfunction & Mean velocity and free surface & Mean vorticity and transport circulation\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The wave-forcing distinction is particularly important. In the nonlinear momentum solver, SWAN supplies
+\begin{equation}
+ \bm F_{\rm wave}=-\divg\Sstress,
+\end{equation}
+so the model retains the full radiation-stress force in the mean momentum balance. Its curl gives a radiation-stress-based vorticity forcing,
+\begin{equation}
+ \mathcal{S}_{\omega,\rm rad}
+ =\frac{1}{\rho}\curl\left[-\frac{1}{h}\divg\Sstress\right]
+ \quad\text{(primitive acceleration form)}.
+ \label{eq:radcurl}
+\end{equation}
+This includes the spatially varying depth factor and the rotational part of the radiation-stress acceleration. By contrast, Bonneton's formulation isolates the breaking-related rotational forcing,
+\begin{equation}
+ \mathcal{S}_{\omega,\rm break}=\curl(D\ek).
+ \label{eq:boncurl}
+\end{equation}
+The two forcings can be related under the assumptions used to separate conservative and dissipative wave effects, but they should not be assumed pointwise identical. The radiation-stress divergence contains both conservative (largely irrotational) and dissipative contributions; Bonneton's method is designed to identify the rotational breaking contribution directly.
+
+In the current SWAN coupling, the `FORCE` output is used in the nonlinear momentum equations. Separately, `DISSURF` is converted to an estimate of $D$ by dividing the breaking energy loss per unit area by $\rho h c_\phi$, and a mean direction is used to form an approximate vector $D\ek$. This is a direction-integrated approximation to Bonneton's forcing; it is not an exact reconstruction of the full directional spectral force or the shock expression \eqref{eq:bon-D-shock}.
+
+\section{Recommended model comparison for directional-spread experiments}
+A useful three-way comparison is:
+\begin{enumerate}
+ \item \textbf{Bowen linear benchmark:} establish the expected circulation pattern and the dependence on idealized breaker-height modulation.
+ \item \textbf{Nonlinear SWAN-forced shallow-water solver:} quantify how nonlinear advection, free-surface adjustment, and the actual two-dimensional bathymetry modify the circulation.
+ \item \textbf{Bonneton vorticity model:} isolate the vorticity production associated with spatial gradients in breaking dissipation.
+\end{enumerate}
+For each directional spread, useful diagnostics include maximum offshore velocity, circulation in each cell, vorticity, and the spatial pattern and magnitude of wave-induced vorticity production. In particular, compare the breaking-forcing field with the resulting vorticity field. This separates changes in vorticity generation from subsequent redistribution by advection, mixing, and bottom friction.
+
+\begin{tcolorbox}[colback=pale,colframe=navy,boxrule=0.7pt,arc=2mm]
+\textbf{Working hypothesis.} Increasing directional spread changes the spatial distribution of breaking-wave dissipation and therefore the initial production of circulation. Nonlinear advection and friction subsequently modify the concentration, width, and offshore extent of the rip current. The three-model comparison can distinguish changes in wave-driven generation from changes in the nonlinear circulation response.
+\end{tcolorbox}
+
+\section{Caveats before interpreting model differences}
+\begin{itemize}
+ \item The nonlinear solver must demonstrate convergence. A growing normalized residual is not evidence of a steady solution, even if individual step changes are small.
+ \item SWAN's wave field is prescribed to the circulation solver in the current one-way coupling. Wave--current feedback is not included.
+ \item The nonlinear solver uses a depth-uniform mean velocity, hydrostatic pressure, fixed wet/dry mask, and numerical cross-shore boundary/sponge. Sensitivity to grid resolution, friction, domain extent, and sponge parameters should be assessed.
+ \item Bonneton's equation uses the transport velocity $\bm U_T$, which includes wave momentum. The current nonlinear shallow-water solver advects its mean depth-averaged current and does not explicitly add this wave-momentum transport term.
+ \item SWAN `DISSURF` plus a mean direction provides an approximate direction-integrated Bonneton forcing. A more exact comparison would require directional information about the breaking-dissipation sink, or a separate shock-state estimate for equation \eqref{eq:bon-D-shock}.
+\end{itemize}
+
+\section*{References}
+\begin{enumerate}[label={\arabic*.},leftmargin=2em]
+ \item Bowen, A. J. (1969). Rip currents. 1. Theoretical investigations. \emph{Journal of Geophysical Research}, 74(23), 5467--5478. \href{https://doi.org/10.1029/JC074i023p05467}{doi:10.1029/JC074i023p05467}.
+ \item Bonneton, P., Bruneau, N., Castelle, B., and Marche, F. (2010). Large-scale vorticity generation due to dissipating waves in the surf zone. \emph{Discrete and Continuous Dynamical Systems -- Series B}, 13(4), 729--738. \href{https://doi.org/10.3934/dcdsb.2010.13.729}{doi:10.3934/dcdsb.2010.13.729}.
+ \item Booij, N., Ris, R. C., and Holthuijsen, L. H. (1999). A third-generation wave model for coastal regions. 1. Model description and validation. \emph{Journal of Geophysical Research}, 104(C4), 7649--7666.
+\end{enumerate}
+
+\end{document}
