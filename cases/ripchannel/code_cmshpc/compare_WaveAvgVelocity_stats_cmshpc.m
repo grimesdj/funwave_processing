@@ -146,19 +146,19 @@ for ii=1:length(possible_channel_length)
                     %
                     figure(fig00)
                     axes(ax00)
-                    plot( Uscale0(idx_now),tmp1*Umax(idx_now),marker_shapes{ibar},'markeredgecolor',cm(isig,:),'markersize',marker_sizes(iHs)), hold on
+                    plot(tmp1*Uscale0(idx_now),Umax(idx_now),marker_shapes{ibar},'markeredgecolor',cm(isig,:),'markersize',marker_sizes(iHs)), hold on
                     %
                     figure(fig11)
                     axes(ax11)                    
-                    plot( Uscale0(idx_now),tmp2*Uex_channel(idx_now),marker_shapes{ibar},'markeredgecolor',cm(isig,:),'markersize',marker_sizes(iHs)), hold on
+                    plot(tmp2*Uscale0(idx_now),Uex_channel(idx_now),marker_shapes{ibar},'markeredgecolor',cm(isig,:),'markersize',marker_sizes(iHs)), hold on
                     %
                     figure(fig0)
                     axes(ax0)
-                    plot( Uscale0(idx_now),tmp1*Umax(idx_now),marker_shapes{ibar},'markeredgecolor',cm(isig,:),'markersize',marker_sizes(iHs)), hold on
+                    plot(tmp1*Uscale0(idx_now),Umax(idx_now),marker_shapes{ibar},'markeredgecolor',cm(isig,:),'markersize',marker_sizes(iHs)), hold on
                     %
                     figure(fig1)
                     axes(ax1)                    
-                    plot( Uscale0(idx_now),tmp2*Uex_channel(idx_now),marker_shapes{ibar},'markeredgecolor',cm(isig,:),'markersize',marker_sizes(iHs)), hold on
+                    plot(tmp2*Uscale0(idx_now),Uex_channel(idx_now),marker_shapes{ibar},'markeredgecolor',cm(isig,:),'markersize',marker_sizes(iHs)), hold on
                 end
                 %
                 % ---------------------------
