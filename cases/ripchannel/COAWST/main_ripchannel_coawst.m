@@ -2,21 +2,26 @@ clear; close all; clc
 
 % Add the folder containing build_ripchannel_swan_outer.m and
 % build_coawst_case.m. Also retain the existing FUNWAVE helper path.
+root    = '/storage/cms/grimesdj_lab/grimesdj/'
+comp    = '/scratch/grimesdj/ripchannel/';
 thisDir = fileparts(mfilename('fullpath'));
-addpath(thisDir);
-addpath('/Users/derekgrimes/git/funwave/cases/ripchannel/code_belegaer/');
+addpath(fullfile(root,'git','funwave','cases','ripchannel','code_belegaer'));
+
+archDIR    = fullfile(root,'coawst');
+coawstRoot = fullfile(root,'git','coawst');
+projectDir = fullfile(comp,'Projects','ripchannel');
+swanrun    = fullfile(root,'/software/SWAN-41.51-Linux/bin/swanrun');
+RunOuterSWAN = false;
 
 % ---------------------------------------------------------------
 % Select one FUNWAVE rip-channel case
 % ---------------------------------------------------------------
-archDIR  = '/Users/derekgrimes/OneDriveUNCW/SED/ripchannel/coawst/';
-coawstRoot = '/Users/derekgrimes/git/coawst';
-projectDir = fullfile(coawstRoot,'Projects','ripchannel');
-
-runBATHY = 'spreadRip'; %#ok<NASGU> % retained for your run-family organization
+runBATHY = 'spreadRip'; 
 gridNAME = 'barRip1';
 runWAVES = 'h10t10s10d00';
-funwaveINPUT = fullfile(archDIR,[gridNAME,'_',runWAVES,'_input.txt']);
+
+info         = ripchannel_run_info(runBATHY,runWAVES,0,gridNAME);
+funwaveINPUT = fullfile(info.rootSim,[gridNAME,'_',runWAVES,'_input.txt']);
 
 % The ROMS input is generated automatically from the COAWST Rip_current
 % template by build_coawst_case.m. No case-specific ripchannel_ocean.in
@@ -38,18 +43,18 @@ outer = build_ripchannel_swan_outer(funwaveINPUT, ...
     'Out',outerDir, ...
     'AlongshoreFactor',4, ...
     'AlongshoreCoarsen',4, ...
-    'Verbose',true);
+    'Verbose',true,...
+    'swanrun',swanrun,...
+    'mpi', 8);
 
 % SWAN 41.51 launcher. Set RunOuterSWAN=false if you prefer to execute
 % the generated input manually in Terminal.
-swanrun = '/Users/derekgrimes/SWAN-41.51-macOS/bin/swanrun';
-RunOuterSWAN = false;
 
 if RunOuterSWAN
     if ~isfile(swanrun)
         error('Cannot find SWAN launcher: %s',swanrun);
     end
-    cmd = sprintf('cd "%s" && "%s" -input swan_outer_ripchannel',outerDir,swanrun);
+    cmd = sprintf('cd "%s" && sh "%s" -input swan_outer_ripchannel',outerDir,swanrun);
     fprintf('\nRunning outer SWAN:\n%s\n',cmd);
     [status,cmdout] = system(cmd);
     if status ~= 0

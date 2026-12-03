@@ -21,6 +21,7 @@ p = inputParser;
 p.FunctionName = mfilename;
 addRequired(p,'funwaveInput',@(v)(ischar(v)||isstring(v))&&isscalar(string(v)));
 addParameter(p,'Out','swan_outer_ripchannel',@(v)(ischar(v)||isstring(v))&&isscalar(string(v)));
+addParameter(p,'swanrun','~/software/SWAN-41.51-Linux/bin/swanrun',@(v)(ischar(v)||isstring(v))&&isscalar(string(v)));
 addParameter(p,'BathyFile','',@(v)(ischar(v)||isstring(v))&&isscalar(string(v)));
 addParameter(p,'AlongshoreFactor',4,@(v)isnumeric(v)&&isscalar(v)&&isfinite(v)&&v>1);
 addParameter(p,'AlongshoreCoarsen',4,@(v)isnumeric(v)&&isscalar(v)&&isfinite(v)&&v>=1);
@@ -36,6 +37,7 @@ addParameter(p,'SectorHalfWidthSigma',4,@(v)isnumeric(v)&&isscalar(v)&&v>0);
 addParameter(p,'GammaBJ',0.73,@(v)isnumeric(v)&&isscalar(v)&&v>0);
 addParameter(p,'AlphaBJ',1.0,@(v)isnumeric(v)&&isscalar(v)&&v>0);
 addParameter(p,'Verbose',true,@(v)islogical(v)&&isscalar(v));
+addParameter(p,'mpi',1.0,@(v)isnumeric(v)&&isscalar(v)&&v>0);
 parse(p,funwaveInput,varargin{:});
 a = p.Results;
 
@@ -133,6 +135,7 @@ lines = {
     sprintf('BREAKING CONSTANT %.6f %.6f',a.AlphaBJ,a.GammaBJ)
     'GEN3'
     'OFF QUAD'
+    'OFF WCAP'
     sprintf('NGRID ''INNER'' %.8f %.8f 0 %.8f %.8f %d %d', ...
         x(1),yInner(1),Lx,Ly,nx-1,ny-1)
     "NESTOUT 'INNER' 'ripchannel_nest.bnd'"
@@ -141,6 +144,21 @@ lines = {
     'COMPUTE'
     'STOP'};
 writeText(fullfile(out,'swan_outer_ripchannel.swn'),sprintf('%s\n',strjoin(cellfun(@char,lines,'UniformOutput',false),newline)));
+
+
+lines = {
+    "#!/bin/bash"
+    "sbatch --time=5760 \"
+       "--job-name="SWAN" \"
+       "--output="SWAN" \"
+       sprintf('"--chdir="%s" \"',out)
+    sprintf('"--ntasks=%d\"',p.mpi)
+       "--cpus-per-task=1\"
+       "--mail-user=coastesthydro@gmail.com \"
+       "--mail-type=BEGIN,END,FAIL       \"
+    sprintf('"%s" -input %s -mpi %d ',p.swanrun, swan_outer_ripchannel,p.mpi)
+      };
+writeText(fullfile(out,'run_swan.slurm'),sprintf('%s\n',strjoin(cellfun(@char,lines,'UniformOutput',false),newline)));
 
 padEachSide = 0.5*(LyOuter-Ly);
 summary = struct('out',out,'input',inputPath,'bathymetry',bathPath, ...

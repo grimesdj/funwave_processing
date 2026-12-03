@@ -19,6 +19,8 @@ cmsROOT = '/scratch/grimesdj/ripchannel/';
 [~,usr] = system('whoami');
 if strcmp(usr(1:end-1),'derek')
     lclROOT = '/data2/ripchannel/';
+elseif strcmp(usr(1:end-1),'grimesdj')
+    lclROOT = '/scratch/grimesdj/ripchannel/';
 else
     lclROOT = pwd;
 end

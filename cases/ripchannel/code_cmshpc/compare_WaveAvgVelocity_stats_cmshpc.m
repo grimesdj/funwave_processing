@@ -56,6 +56,30 @@ varNames = {'Channel Width','N','N-fit','c_max','c_ex'};
 varTypes = ["double", "double","double","double","double"];
 cff      = table('Size', [0, length(varNames)], 'VariableNames',varNames,'VariableTypes',varTypes);
 
+if plotter
+    xm = 2.5;
+    ym = 2.5;
+    pw = 4;
+    ph = 4;
+    ag = 0.5;
+    cw = 0.3;
+    ppos  = [xm ym pw ph];
+    ps    = [2*xm+(pw+ag+cw) 2*ym+ph];
+    cbpos = [xm+(pw+ag), ym, cw, ph/2];
+    %
+    fig00  = figure('units','centimeters');
+    fig00.Position(3:4)  = ps;
+    set(fig00 ,'papersize',ps,'paperposition',[0 0 ps])
+    ax00 = axes('units','centimeters','position',ppos);
+    s00 = scatter( Uscale0, Umax, 6,'filled','color','k','MarkerFaceAlpha',0.5); hold on
+    %
+    fig11  = figure('units','centimeters');
+    fig11.Position(3:4)  = ps;
+    set(fig11 ,'papersize',ps,'paperposition',[0 0 ps])
+    ax11 = axes('units','centimeters','position',ppos);
+    s11 = scatter( Uscale0, Uex_channel, 6,'filled','color','k','MarkerFaceAlpha',0.5); hold on
+end
+
 cff_max  = nan(size(Umax));
 cff_ex   = nan(size(Uex ));
 perm     = 0;
@@ -100,15 +124,6 @@ for ii=1:length(possible_channel_length)
             %% plot Umax/Uex vs Scaling:
             % --------------------------
             if plotter
-                xm = 2.5;
-                ym = 2.5;
-                pw = 4;
-                ph = 4;
-                ag = 0.5;
-                cw = 0.3;
-                ppos  = [xm ym pw ph];
-                ps    = [2*xm+(pw+ag+cw) 2*ym+ph];
-                cbpos = [xm+(pw+ag), ym, cw, ph/2];
                 %
                 fig0  = figure('units','centimeters');
                 fig0.Position(3:4)  = ps;
@@ -128,9 +143,19 @@ for ii=1:length(possible_channel_length)
                     [~,ibar] =ismember(bar_location(idx_now),possible_bar_loc);
                     [~,iHs ] =ismember(height(idx_now),possible_heights);
                     [~,isig] =ismember(spread(idx_now),possible_spreads);
+                    %
+                    figure(fig00)
+                    axes(ax00)
+                    plot( Uscale0(idx_now)/tmp1, Umax(idx_now),marker_shapes{ibar},'markeredgecolor',cm(isig,:),'markersize',marker_sizes(iHs)), hold on
+                    %
+                    figure(fig11)
+                    axes(ax11)                    
+                    plot( Uscale0(idx_now)/tmp2, Uex_channel(idx_now),marker_shapes{ibar},'markeredgecolor',cm(isig,:),'markersize',marker_sizes(iHs)), hold on
+                    %
                     figure(fig0)
                     axes(ax0)
                     plot( Uscale0(idx_now)/tmp1, Umax(idx_now),marker_shapes{ibar},'markeredgecolor',cm(isig,:),'markersize',marker_sizes(iHs)), hold on
+                    %
                     figure(fig1)
                     axes(ax1)                    
                     plot( Uscale0(idx_now)/tmp2, Uex_channel(idx_now),marker_shapes{ibar},'markeredgecolor',cm(isig,:),'markersize',marker_sizes(iHs)), hold on
@@ -209,6 +234,77 @@ end
 
 disp('\n')    
 disp(cff)
+
+
+if plotter
+    figure(fig00)
+    hold on,
+    plot([0 1.5], [0 1.5],'--k')
+    p0 = plot(-999,-999,[marker_shapes{1},'k'],-999,-999,[marker_shapes{2},'k'],-999,-999,[marker_shapes{3},'k'],-999,-999,[marker_shapes{4},'k']);
+    axis equal
+    grid on
+    xlabel(ax00,'$\mathcal{U}$ [m/s]','interpreter','latex')
+    ylabel(ax00,'$u_\mathrm{rip}$ [m/s]','interpreter','latex')
+    set(ax00,'xlim',[0 1.5], 'ylim',[0 1.5],'ticklabelinterpreter','latex','fontsize',10)
+    plot(0.75,0.3+0.15,'ok','markersize'  ,marker_sizes(1)), text(0.8,0.3+0.15,sprintf('$H_s=%1.1f$ m',possible_heights(1)),'interpreter','latex','fontsize',5)
+    plot(0.75,0.375+0.15,'ok','markersiZe',marker_sizes(2)), text(0.8,0.375+0.15,sprintf('$H_s=%1.1f$ m',possible_heights(2)),'interpreter','latex','fontsize',5)
+    plot(0.75,0.45+0.15,'ok','markersize' ,marker_sizes(3)),text(0.8,0.45+0.15,sprintf('$H_s=%1.1f$ m',possible_heights(3)),'interpreter','latex','fontsize',5)
+    %
+    leg=legend(p0,{['$x_c=$',num2str(possible_bar_loc(1),'%3.0f'), ' $w_c=$',num2str(possible_bar_width(1),'%2.1f')],...
+                   ['$x_c=$',num2str(possible_bar_loc(2),'%3.0f'), ' $w_c=$',num2str(possible_bar_width(2),'%2.1f')],...
+                   ['$x_c=$',num2str(possible_bar_loc(3),'%3.0f'), ' $w_c=$',num2str(possible_bar_width(3),'%2.1f')],...
+                   ['$x_c=$',num2str(possible_bar_loc(4),'%3.0f'), ' $w_c=$',num2str(possible_bar_width(4),'%2.1f')],...
+                  },'interpreter','latex','fontsize',4,'location','southeast');
+    leg.ItemTokenSize = [7; 3];
+    %
+    cb = axes('units','centimeters','position',cbpos);
+    imagesc(0,(1:size(cm,1))-0.5,reshape(cm,size(cm,1),1,3))
+    set(cb,'ylim',[0 size(cm,1)],'ytick',(1:size(cm,1))-0.5,'yticklabel',num2str(possible_spreads'),...
+           'yaxislocation','right','xaxislocation','top','ydir','normal','xtick',[],'tickdir','out',...
+           'ticklabelinterpreter','latex','fontsize',8,'ticklength',4*get(cb,'ticklength'))
+    xlabel(cb,'$\sigma_\theta$ [$^\circ$]','interpreter','latex','horizontalalignment','left')
+    %
+    figname = [figDIR,filesep,'Umax_total_vs_Uscale_all.pdf'];
+    exportgraphics(fig00,figname)
+    %
+    % --------------------------
+    %% Annotate and archive: Uex
+    % --------------------------
+    figure(fig11)
+    hold on,
+    plot([0 1.5], [0 1.5],'--k')
+    p0 = plot(-999,-999,marker_shapes{1},-999,-999,marker_shapes{2},-999,-999,marker_shapes{3},-999,-999,marker_shapes{4},'markeredgecolor','k');
+    axis equal
+    grid on
+    xlabel(ax11,'$\mathcal{U}$ [m/s]','interpreter','latex')
+    ylabel(ax11,'$U_\mathrm{ex}$ [m/s]','interpreter','latex')
+    set(ax11,'xlim',[0 0.5], 'ylim',[0 0.5],'ticklabelinterpreter','latex','fontsize',10)
+    %
+    cb = axes('units','centimeters','position',cbpos);
+    imagesc(0,(1:size(cm,1))-0.5,reshape(cm,size(cm,1),1,3))
+    set(cb,'ylim',[0 size(cm,1)],'ytick',(1:size(cm,1))-0.5,'yticklabel',num2str(possible_spreads'),...
+           'yaxislocation','right','xaxislocation','top','ydir','normal','xtick',[],'tickdir','out',...
+           'ticklabelinterpreter','latex','fontsize',8,'ticklength',4*get(cb,'ticklength'))
+    xlabel(cb,'$\sigma_\theta$ [$^\circ$]','interpreter','latex','horizontalalignment','left')
+    
+    figname = [figDIR,filesep,'Uex_vs_Uscale_all.pdf'];
+    exportgraphics(fig11,figname)
+
+
+    fig2  = figure('units','centimeters');
+    fig2.Position(3:4)  = ps;
+    set(fig2 ,'papersize',ps,'paperposition',[0 0 ps])
+    ax2 = axes('units','centimeters','position',ppos);
+    p1 = plot( possible_channel_length, table2array(cff(:,4)),'or','markerfacecolor','r'); hold on
+    p2 = plot( possible_channel_length, table2array(cff(:,5)),'ob','markerfacecolor','b'); hold on    
+    xlabel(ax2,'$c$','interpreter','latex')
+    ylabel(ax2,'$l_c$ [m]','interpreter','latex')
+    set(ax2,'ticklabelinterpreter','latex','fontsize',10)
+    leg = legend([p1 p2], {'$c_\mathrm{max}$','$c_\mathrm{ex}$'},'interpreter','latex','location','northwest','fontsize',4);
+    leg.ItemTokenSize = [7; 3];
+    figname = [figDIR,filesep,'Uscale_coefficient.pdf'];
+    exportgraphics(fig2,figname)
+end
 
 
 return
