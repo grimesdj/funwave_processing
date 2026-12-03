@@ -110,8 +110,8 @@ for ii=1:length(possible_channel_length)
             % --------------------------
             %% Least-squares coefficient
             % --------------------------
-            tmp1        = Umax(idx)'\Uscale0(idx)';
-            tmp2        = Uex_channel (idx)'\Uscale0(idx)';
+            tmp1        = Uscale0(idx)'\Umax(idx)';
+            tmp2        = Uscale0(idx)'\Uex_channel(idx)';
             %
             cff(perm,:) = {...%possible_bar_location(jj),...
                            possible_channel_length(ii),...
@@ -146,19 +146,19 @@ for ii=1:length(possible_channel_length)
                     %
                     figure(fig00)
                     axes(ax00)
-                    plot( Uscale0(idx_now)/tmp1, Umax(idx_now),marker_shapes{ibar},'markeredgecolor',cm(isig,:),'markersize',marker_sizes(iHs)), hold on
+                    plot( Uscale0(idx_now),tmp1*Umax(idx_now),marker_shapes{ibar},'markeredgecolor',cm(isig,:),'markersize',marker_sizes(iHs)), hold on
                     %
                     figure(fig11)
                     axes(ax11)                    
-                    plot( Uscale0(idx_now)/tmp2, Uex_channel(idx_now),marker_shapes{ibar},'markeredgecolor',cm(isig,:),'markersize',marker_sizes(iHs)), hold on
+                    plot( Uscale0(idx_now),tmp2*Uex_channel(idx_now),marker_shapes{ibar},'markeredgecolor',cm(isig,:),'markersize',marker_sizes(iHs)), hold on
                     %
                     figure(fig0)
                     axes(ax0)
-                    plot( Uscale0(idx_now)/tmp1, Umax(idx_now),marker_shapes{ibar},'markeredgecolor',cm(isig,:),'markersize',marker_sizes(iHs)), hold on
+                    plot( Uscale0(idx_now),tmp1*Umax(idx_now),marker_shapes{ibar},'markeredgecolor',cm(isig,:),'markersize',marker_sizes(iHs)), hold on
                     %
                     figure(fig1)
                     axes(ax1)                    
-                    plot( Uscale0(idx_now)/tmp2, Uex_channel(idx_now),marker_shapes{ibar},'markeredgecolor',cm(isig,:),'markersize',marker_sizes(iHs)), hold on
+                    plot( Uscale0(idx_now),tmp2*Uex_channel(idx_now),marker_shapes{ibar},'markeredgecolor',cm(isig,:),'markersize',marker_sizes(iHs)), hold on
                 end
                 %
                 % ---------------------------
@@ -170,7 +170,7 @@ for ii=1:length(possible_channel_length)
                 p0 = plot(-999,-999,[marker_shapes{1},'k'],-999,-999,[marker_shapes{2},'k'],-999,-999,[marker_shapes{3},'k'],-999,-999,[marker_shapes{4},'k']);
                 axis equal
                 grid on
-                xlabel(ax0,'$\mathcal{U}$ [m/s]','interpreter','latex')
+                xlabel(ax0,'$c_\mathrm{rip}\mathcal{U}$ [m/s]','interpreter','latex')
                 ylabel(ax0,'$u_\mathrm{rip}$ [m/s]','interpreter','latex')
                 set(ax0,'xlim',[0 1.5], 'ylim',[0 1.5],'ticklabelinterpreter','latex','fontsize',10)
                 plot(0.75,0.3+0.15,'ok','markersize'  ,marker_sizes(1)), text(0.8,0.3+0.15,sprintf('$H_s=%1.1f$ m',possible_heights(1)),'interpreter','latex','fontsize',5)
@@ -203,7 +203,7 @@ for ii=1:length(possible_channel_length)
                 p0 = plot(-999,-999,marker_shapes{1},-999,-999,marker_shapes{2},-999,-999,marker_shapes{3},-999,-999,marker_shapes{4},'markeredgecolor','k');
                 axis equal
                 grid on
-                xlabel(ax1,'$\mathcal{U}$ [m/s]','interpreter','latex')
+                xlabel(ax1,'$c_\mathrm{ex}\mathcal{U}$ [m/s]','interpreter','latex')
                 ylabel(ax1,'$U_\mathrm{ex}$ [m/s]','interpreter','latex')
                 set(ax1,'xlim',[0 0.5], 'ylim',[0 0.5],'ticklabelinterpreter','latex','fontsize',10)
 % $$$                 plot(0.6,0.3,'ok','markersize'  ,marker_sizes(1)), text(0.65,0.3,sprintf('$H_s=%1.1f$ m',possible_heights(1)),'interpreter','latex','fontsize',5)
@@ -226,7 +226,6 @@ for ii=1:length(possible_channel_length)
                 
                 figname = sprintf([figDIR,filesep,'Uex_vs_Uscale_lc_%d_m.pdf'],possible_channel_length(ii));
                 exportgraphics(fig1,figname)
-                
             end
         end
         %    end
@@ -237,13 +236,16 @@ disp(cff)
 
 
 if plotter
+    % --------------------------
+    %% Annotate and archive: Umax ALL
+    % --------------------------
     figure(fig00)
     hold on,
     plot([0 1.5], [0 1.5],'--k')
     p0 = plot(-999,-999,[marker_shapes{1},'k'],-999,-999,[marker_shapes{2},'k'],-999,-999,[marker_shapes{3},'k'],-999,-999,[marker_shapes{4},'k']);
     axis equal
     grid on
-    xlabel(ax00,'$\mathcal{U}$ [m/s]','interpreter','latex')
+    xlabel(ax00,'$c_\mathrm{rip}\mathcal{U}$ [m/s]','interpreter','latex')
     ylabel(ax00,'$u_\mathrm{rip}$ [m/s]','interpreter','latex')
     set(ax00,'xlim',[0 1.5], 'ylim',[0 1.5],'ticklabelinterpreter','latex','fontsize',10)
     plot(0.75,0.3+0.15,'ok','markersize'  ,marker_sizes(1)), text(0.8,0.3+0.15,sprintf('$H_s=%1.1f$ m',possible_heights(1)),'interpreter','latex','fontsize',5)
@@ -268,7 +270,7 @@ if plotter
     exportgraphics(fig00,figname)
     %
     % --------------------------
-    %% Annotate and archive: Uex
+    %% Annotate and archive: Uex ALL
     % --------------------------
     figure(fig11)
     hold on,
@@ -276,7 +278,7 @@ if plotter
     p0 = plot(-999,-999,marker_shapes{1},-999,-999,marker_shapes{2},-999,-999,marker_shapes{3},-999,-999,marker_shapes{4},'markeredgecolor','k');
     axis equal
     grid on
-    xlabel(ax11,'$\mathcal{U}$ [m/s]','interpreter','latex')
+    xlabel(ax11,'$c_\mathrm{ex}\mathcal{U}$ [m/s]','interpreter','latex')
     ylabel(ax11,'$U_\mathrm{ex}$ [m/s]','interpreter','latex')
     set(ax11,'xlim',[0 0.5], 'ylim',[0 0.5],'ticklabelinterpreter','latex','fontsize',10)
     %
@@ -296,11 +298,13 @@ if plotter
     set(fig2 ,'papersize',ps,'paperposition',[0 0 ps])
     ax2 = axes('units','centimeters','position',ppos);
     p1 = plot( possible_channel_length, table2array(cff(:,4)),'or','markerfacecolor','r'); hold on
-    p2 = plot( possible_channel_length, table2array(cff(:,5)),'ob','markerfacecolor','b'); hold on    
-    xlabel(ax2,'$c$','interpreter','latex')
-    ylabel(ax2,'$l_c$ [m]','interpreter','latex')
+    p2 = plot( possible_channel_length, table2array(cff(:,5)),'ob','markerfacecolor','b'); hold on
+    hold on,
+    p3 = plot( possible_channel_length, mean(possible_bar_loc-50)./possible_channel_length, '--k');
+    ylabel(ax2,'$c$','interpreter','latex')
+    xlabel(ax2,'$l_c$ [m]','interpreter','latex')
     set(ax2,'ticklabelinterpreter','latex','fontsize',10)
-    leg = legend([p1 p2], {'$c_\mathrm{max}$','$c_\mathrm{ex}$'},'interpreter','latex','location','northwest','fontsize',4);
+    leg = legend([p1 p2 p3], {'$c_\mathrm{rip}$','$c_\mathrm{ex}$', '$\bar{x}_c/l_c$'},'interpreter','latex','location','northeast','fontsize',4);
     leg.ItemTokenSize = [7; 3];
     figname = [figDIR,filesep,'Uscale_coefficient.pdf'];
     exportgraphics(fig2,figname)
