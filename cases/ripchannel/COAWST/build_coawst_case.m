@@ -1,4 +1,4 @@
-function summary = build_coawst_case(funwaveInput,varargin)
+function summary = build_coawst_case(funwaveInput,varargin);
 % BUILD_COAWST_CASE Generate COAWST ROMS/SWAN files directly from FUNWAVE input.txt.
 %
 % summary = build_coawst_case('/path/to/case/input.txt', ...
@@ -23,7 +23,7 @@ function summary = build_coawst_case(funwaveInput,varargin)
 
 p=inputParser;
 p.FunctionName=mfilename;
-addRequired(p,'funwaveInput',@istext);
+addRequired (p,'funwaveInput',@istext);
 addParameter(p,'Out','ripchannel_case',@istext);
 addParameter(p,'Coawst','',@istext);
 addParameter(p,'OceanTemplate','',@istext);
@@ -47,6 +47,7 @@ addParameter(p,'Ntheta',25,@isintpos);
 addParameter(p,'Ndir',25,@isintpos);
 addParameter(p,'LateralWaveInput',false,@(v)islogical(v)&&isscalar(v));
 addParameter(p,'LateralBoundaryXMin',[],@(v)isempty(v)||(isnumeric(v)&&isscalar(v)&&isfinite(v))); % m
+addParameter(p,'mpi',128,@(v)isnumeric(v)&&isscalar(v)&&isfinite(v));
 parse(p,funwaveInput,varargin{:});
 a=p.Results;
 
@@ -140,6 +141,15 @@ if isempty(source)
 end
 if ~isfile(source),error('Ocean template does not exist: %s',source);end
 oceanOut=fullfile(out,'ripchannel_ocean.in');
+npSWAN = floor(a.mpi/8);
+npROMS = a.mpi-npSWAN;
+if npROMS ~= par.ntilei*par.ntilej
+    fac        = factor(npROMS);
+    Nfac       = length(fac);
+    ntilei     = prod(fac(1:round(Nfac/2)));
+    par.ntilei = ntilei;
+    par.ntilej = npROMS./par.ntilei;
+end
 if a.PreserveOceanInput
  % Legacy behavior: copy an already configured case input without edits.
  if ~strcmp(canonicalPath(source),canonicalPath(oceanOut))
@@ -165,7 +175,7 @@ if ~isempty(char(a.NestBoundaryFile))
  end
  %
  if ~strcmp(canonicalPath(nestSource),canonicalPath(nestDest))
-  copyfile(nestSource,nestDest,'f');
+     copyfile(nestSource,nestDest,'f');
  end
 end
 
@@ -179,6 +189,8 @@ if ~isfile(couplingSource),error('Required starter file missing: %s',couplingSou
 cpl=fileread(couplingSource);
 cpl=replaceParam(cpl,'WAV_name','swan_ripchannel.in');
 cpl=replaceParam(cpl,'OCN_name','ripchannel_ocean.in');
+cpl=replaceParam(cpl,'NnodesWAV',num2str(npSWAN));
+cpl=replaceParam(cpl,'NnodesOCN',num2str(npROMS));
 writeText(fullfile(out,'coupling_ripchannel.in'),cpl);
 lines={sprintf('FUNWAVE input: %s',inputPath),...
  sprintf('FUNWAVE DEPTH_FILE: %s',bathPath),...
@@ -204,7 +216,28 @@ summary=struct('input',inputPath,'bathymetry',bathPath,'out',out,'nx',numel(x),'
  'nestBoundaryFile',char(a.NestBoundaryFile),'preserveOceanInput',a.PreserveOceanInput, ...
  'oceanTemplate',source,'oceanInput',fullfile(out,'ripchannel_ocean.in'));
 fprintf('Generated: %s\n%s\n',out,fileread(fullfile(out,'case_summary.txt')));
+
+
+%% Write a slurm submit command:
+lines = {
+    "#!/bin/bash"
+    "sbatch --time=5760 \"
+    "--job-name=COAWST \"
+    "--output=COAWST   \"
+    sprintf('--chdir="%s" \\',out)
+    sprintf('--ntasks=%d  \\',a.mpi)
+       "--cpus-per-task=1 \"
+       "--mail-user=coastesthydro@gmail.com \"
+       "--mail-type=BEGIN,END,FAIL       \"
+    sprintf('mpirun -n %d coawst env /scratch/grimesdj/software/coawstM %s',a.mpi, 'coupling_ripchannel.in')
+      };
+
+writeText(fullfile(out,'run_coawst.slurm'),sprintf('%s\n',strjoin(cellfun(@char,lines,'UniformOutput',false),newline)));
+
 end
+
+
+
 
 function tf=istext(v)
 tf=(ischar(v)||isstring(v))&&isscalar(string(v));
@@ -424,3 +457,6 @@ function writeText(path,s)
 fid=fopen(path,'w');if fid<0,error('Cannot write %s',path);end
 c=onCleanup(@()fclose(fid));fprintf(fid,'%s',s);
 end
+
+
+
