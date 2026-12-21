@@ -47,6 +47,8 @@ clrs = possible_spreads;
 marker_sizes     = linspace(2,6,numel(possible_heights));
 % grid:
 marker_shapes    = {'<','s','>','d','o','x'};
+%
+line_styles      = {'-','--','.-',':','s-','d-'}
 
 % the bar/terrace have unique x-shore locations:
 % possible_bar_location = unique(bar_location);
@@ -78,7 +80,21 @@ if plotter
     set(fig11 ,'papersize',ps,'paperposition',[0 0 ps])
     ax11 = axes('units','centimeters','position',ppos);
     s11 = scatter( Uscale0, Uex_channel, 6,'filled','color','k','MarkerFaceAlpha',0.5); hold on
+    %
+    pw2   = 8;
+    ppos2 = [xm ym pw2 ph];
+    cbpos2 = [xm+(pw2+ag), ym, cw, ph/2];    
+    ps2   = [2*xm+pw2+ag+cw 2*ym+ph];
+    fig22  = figure('units','centimeters');
+    fig22.Position(3:4)  = ps2;
+    set(fig22 ,'papersize',ps2,'paperposition',[0 0 ps2])
+    ax22 = axes('units','centimeters','position',ppos2);
 end
+
+% -------------------------------
+%% plot frequency spectra for run, and plot it...
+% -------------------------------
+[Pxx,f] = compute_spectra(Umax_vs_t,30,5);                    
 
 cff_max  = nan(size(Umax));
 cff_ex   = nan(size(Uex ));
@@ -133,6 +149,10 @@ for ii=1:length(possible_channel_length)
                 fig1.Position(3:4)  = ps;
                 set(fig1 ,'papersize',ps,'paperposition',[0 0 ps])
                 ax1 = axes('units','centimeters','position',ppos);
+                fig2  = figure('units','centimeters');
+                fig2.Position(3:4)  = ps2;
+                set(fig2 ,'papersize',ps2,'paperposition',[0 0 ps2])
+                ax2 = axes('units','centimeters','position',ppos2);
                 % --------------------------------
                 %% Need to plot individually:
                 % 1) color markers by spread
@@ -159,6 +179,19 @@ for ii=1:length(possible_channel_length)
                     figure(fig1)
                     axes(ax1)                    
                     plot(tmp2*Uscale0(idx_now),Uex_channel(idx_now),marker_shapes{ibar},'markeredgecolor',cm(isig,:),'markersize',marker_sizes(iHs)), hold on
+                    %
+                    %
+                    % -------------------------------
+                    %% plot frequency spectra for run, and plot it...
+                    % -------------------------------
+                    %                    [Pxx,f] = compute_spectra(Umax_vs_t,30,5);                    
+                    figure(fig2)
+                    axes(ax2)                    
+                    plot(f,Pxx(:,idx_now),line_styles{ibar},'markeredgecolor',cm(isig,:),'markerfacecolor',cm(isig,:),'color',cm(isig,:),'linewidth',marker_sizes(iHs)/2), hold on
+                    %
+                    figure(fig22)
+                    axes(ax22)                    
+                    plot(f,Pxx(:,idx_now),line_styles{ibar},'markeredgecolor',cm(isig,:),'markerfacecolor',cm(isig,:),'color',cm(isig,:),'linewidth',marker_sizes(iHs)/2), hold on
                 end
                 %
                 % ---------------------------
@@ -173,9 +206,9 @@ for ii=1:length(possible_channel_length)
                 xlabel(ax0,'$c_\mathrm{rip}\mathcal{U}$ [m/s]','interpreter','latex')
                 ylabel(ax0,'$u_\mathrm{rip}$ [m/s]','interpreter','latex')
                 set(ax0,'xlim',[0 1.5], 'ylim',[0 1.5],'ticklabelinterpreter','latex','fontsize',10)
-                plot(0.75,0.3+0.15,'ok','markersize'  ,marker_sizes(1)), text(0.8,0.3+0.15,sprintf('$H_s=%1.1f$ m',possible_heights(1)),'interpreter','latex','fontsize',5)
-                plot(0.75,0.375+0.15,'ok','markersiZe',marker_sizes(2)), text(0.8,0.375+0.15,sprintf('$H_s=%1.1f$ m',possible_heights(2)),'interpreter','latex','fontsize',5)
-                plot(0.75,0.45+0.15,'ok','markersize' ,marker_sizes(3)),text(0.8,0.45+0.15,sprintf('$H_s=%1.1f$ m',possible_heights(3)),'interpreter','latex','fontsize',5)
+                plot(0.9,0.3+0.15,'ok','markersize'  ,marker_sizes(1)), text(0.95,0.3+0.15,sprintf('$H_s=%1.1f$ m',possible_heights(1)),'interpreter','latex','fontsize',5)
+                plot(0.9,0.375+0.15,'ok','markersiZe',marker_sizes(2)), text(0.95,0.375+0.15,sprintf('$H_s=%1.1f$ m',possible_heights(2)),'interpreter','latex','fontsize',5)
+                plot(0.9,0.45+0.15,'ok','markersize' ,marker_sizes(3)),text(0.95,0.45+0.15,sprintf('$H_s=%1.1f$ m',possible_heights(3)),'interpreter','latex','fontsize',5)
                 %
                 leg=legend(p0,{['$x_c=$',num2str(possible_bar_loc(1),'%3.0f'), ' $w_c=$',num2str(possible_bar_width(1),'%2.1f')],...
                                ['$x_c=$',num2str(possible_bar_loc(2),'%3.0f'), ' $w_c=$',num2str(possible_bar_width(2),'%2.1f')],...
@@ -193,6 +226,7 @@ for ii=1:length(possible_channel_length)
                 %
                 figname = sprintf([figDIR,filesep,'Umax_total_vs_Uscale_lc_%d_m.pdf'],possible_channel_length(ii));
                 exportgraphics(fig0,figname)
+                close(fig0)
                 %
                 % --------------------------
                 %% Annotate and archive: Uex
@@ -226,6 +260,44 @@ for ii=1:length(possible_channel_length)
                 
                 figname = sprintf([figDIR,filesep,'Uex_vs_Uscale_lc_%d_m.pdf'],possible_channel_length(ii));
                 exportgraphics(fig1,figname)
+                close(fig1)
+                %
+                % ---------------------------
+                %% Annotate and archive: Umax spectra
+                % ---------------------------
+                figure(fig2)
+                hold on,
+                p0 = plot(-999+[0 1],-999+[0 1],[line_styles{1},'k'],-999+[0 1],-999+[0 1],[line_styles{2},'k'],-999+[0 1],-999+[0 1],[line_styles{3},'k'],-999+[0 1],-999+[0 1],[line_styles{4},'k']);
+% $$$                 axis equal
+                grid on
+                xlabel(ax2,'$f$ [Hz]','interpreter','latex')
+                ylabel(ax2,'$S(u_\mathrm{rip})$ [(m/s)$^2$/Hz]','interpreter','latex')
+                set(ax2,'xlim',[0 range(f(:))], 'ylim',[0 1.1*range(Pxx(:))],'ticklabelinterpreter','latex','fontsize',10)
+                rngx = range(f);
+                rngy = range(Pxx(:));
+                plot(0.75*rngx+[0 0.03],(0.450)*rngy,'ok','markersize',marker_sizes(1)), text(0.8*rngx,(0.450)*rngy,sprintf('$H_s=%1.1f$ m',possible_heights(1)),'interpreter','latex','fontsize',5)
+                plot(0.75*rngx+[0 0.03],(0.525)*rngy,'ok','markersize',marker_sizes(2)), text(0.8*rngx,(0.525)*rngy,sprintf('$H_s=%1.1f$ m',possible_heights(2)),'interpreter','latex','fontsize',5)
+                plot(0.75*rngx+[0 0.03],(0.600)*rngy,'ok','markersize',marker_sizes(3)), text(0.8*rngx,(0.600)*rngy,sprintf('$H_s=%1.1f$ m',possible_heights(3)),'interpreter','latex','fontsize',5)
+                %
+                ax2.XAxis.Scale = 'log';
+                ax2.YAxis.Scale = 'log';
+                leg=legend(p0,{['$x_c=$',num2str(possible_bar_loc(1),'%3.0f'), ' $w_c=$',num2str(possible_bar_width(1),'%2.1f')],...
+                               ['$x_c=$',num2str(possible_bar_loc(2),'%3.0f'), ' $w_c=$',num2str(possible_bar_width(2),'%2.1f')],...
+                               ['$x_c=$',num2str(possible_bar_loc(3),'%3.0f'), ' $w_c=$',num2str(possible_bar_width(3),'%2.1f')],...
+                               ['$x_c=$',num2str(possible_bar_loc(4),'%3.0f'), ' $w_c=$',num2str(possible_bar_width(4),'%2.1f')],...
+                              },'interpreter','latex','fontsize',4,'location','southeast');
+                leg.ItemTokenSize = [7; 3];
+                %
+                cb = axes('units','centimeters','position',cbpos2);
+                imagesc(0,(1:size(cm,1))-0.5,reshape(cm,size(cm,1),1,3))
+                set(cb,'ylim',[0 size(cm,1)],'ytick',(1:size(cm,1))-0.5,'yticklabel',num2str(possible_spreads'),...
+                       'yaxislocation','right','xaxislocation','top','ydir','normal','xtick',[],'tickdir','out',...
+                       'ticklabelinterpreter','latex','fontsize',8,'ticklength',4*get(cb,'ticklength'))
+                xlabel(cb,'$\sigma_\theta$ [$^\circ$]','interpreter','latex','horizontalalignment','left')
+                %
+                figname = sprintf([figDIR,filesep,'Umax_vs_frequency_spectra_lc_%d_m.pdf'],possible_channel_length(ii));
+                exportgraphics(fig2,figname)
+                close(fig2)
             end
         end
         %    end
@@ -292,7 +364,43 @@ if plotter
     figname = [figDIR,filesep,'Uex_vs_Uscale_all.pdf'];
     exportgraphics(fig11,figname)
 
-
+    % ---------------------------
+    %% Annotate and archive: Umax spectra-all
+    % ---------------------------
+    figure(fig22)
+    hold on,
+    p0 = plot(-999+[0 1],-999+[0 1],[line_styles{1},'k'],-999+[0 1],-999+[0 1],[line_styles{2},'k'],-999+[0 1],-999+[0 1],[line_styles{3},'k'],-999+[0 1],-999+[0 1],[line_styles{4},'k']);
+% $$$     axis equal
+    grid on
+    xlabel(ax22,'$f$ [Hz]','interpreter','latex')
+    ylabel(ax22,'$S(u_\mathrm{rip})$ [(m/s)$^2$/Hz]','interpreter','latex')
+    set(ax22,'xlim',[0 range(f(:))], 'ylim',[0 1.1*range(Pxx(:))],'ticklabelinterpreter','latex','fontsize',10)
+    rngx = range(f);
+    rngy = range(Pxx(:));
+    plot(0.75*rngx+[0 0.03],(0.450)*rngy,'-k','markersize',marker_sizes(1)), text(0.8*rngx,(0.450)*rngy,sprintf('$H_s=%1.1f$ m',possible_heights(1)),'interpreter','latex','fontsize',5)
+    plot(0.75*rngx+[0 0.03],(0.525)*rngy,'-k','markersize',marker_sizes(2)), text(0.8*rngx,(0.525)*rngy,sprintf('$H_s=%1.1f$ m',possible_heights(2)),'interpreter','latex','fontsize',5)
+    plot(0.75*rngx+[0 0.03],(0.600)*rngy,'-k','markersize',marker_sizes(3)), text(0.8*rngx,(0.600)*rngy,sprintf('$H_s=%1.1f$ m',possible_heights(3)),'interpreter','latex','fontsize',5)
+    %
+    leg=legend(p0,{['$x_c=$',num2str(possible_bar_loc(1),'%3.0f'), ' $w_c=$',num2str(possible_bar_width(1),'%2.1f')],...
+                   ['$x_c=$',num2str(possible_bar_loc(2),'%3.0f'), ' $w_c=$',num2str(possible_bar_width(2),'%2.1f')],...
+                   ['$x_c=$',num2str(possible_bar_loc(3),'%3.0f'), ' $w_c=$',num2str(possible_bar_width(3),'%2.1f')],...
+                   ['$x_c=$',num2str(possible_bar_loc(4),'%3.0f'), ' $w_c=$',num2str(possible_bar_width(4),'%2.1f')],...
+                  },'interpreter','latex','fontsize',4,'location','southeast');
+    leg.ItemTokenSize = [7; 3];
+    %
+    cb = axes('units','centimeters','position',cbpos2);
+    imagesc(0,(1:size(cm,1))-0.5,reshape(cm,size(cm,1),1,3))
+    set(cb,'ylim',[0 size(cm,1)],'ytick',(1:size(cm,1))-0.5,'yticklabel',num2str(possible_spreads'),...
+           'yaxislocation','right','xaxislocation','top','ydir','normal','xtick',[],'tickdir','out',...
+           'ticklabelinterpreter','latex','fontsize',8,'ticklength',4*get(cb,'ticklength'))
+    xlabel(cb,'$\sigma_\theta$ [$^\circ$]','interpreter','latex','horizontalalignment','left')
+    %
+    figname = [figDIR,filesep,'Umax_frequency_spectra_all.pdf'];
+    exportgraphics(fig22,figname)
+    
+    % ------------------------------------------------
+    %% Plot the fit coefficients vs channel length
+    % ------------------------------------------------    
     fig2  = figure('units','centimeters');
     fig2.Position(3:4)  = ps;
     set(fig2 ,'papersize',ps,'paperposition',[0 0 ps])
@@ -308,6 +416,8 @@ if plotter
     leg.ItemTokenSize = [7; 3];
     figname = [figDIR,filesep,'Uscale_coefficient.pdf'];
     exportgraphics(fig2,figname)
+
+    
 end
 
 

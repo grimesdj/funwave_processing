@@ -22,6 +22,8 @@ p.FunctionName = mfilename;
 addRequired(p,'funwaveInput',@(v)(ischar(v)||isstring(v))&&isscalar(string(v)));
 addParameter(p,'Out','swan_outer_ripchannel',@(v)(ischar(v)||isstring(v))&&isscalar(string(v)));
 addParameter(p,'swanrun','~/software/SWAN-41.51-Linux/bin/swanrun',@(v)(ischar(v)||isstring(v))&&isscalar(string(v)));
+addParameter(p,'swanexe','~/software/SWAN-41.51-Linux/bin/swan.exe',@(v)(ischar(v)||isstring(v))&&isscalar(string(v)));
+addParameter(p,'mpi',1,@(v)isnumeric(v)&&isscalar(v)&&v>0);
 addParameter(p,'BathyFile','',@(v)(ischar(v)||isstring(v))&&isscalar(string(v)));
 addParameter(p,'AlongshoreFactor',4,@(v)isnumeric(v)&&isscalar(v)&&isfinite(v)&&v>1);
 addParameter(p,'AlongshoreCoarsen',4,@(v)isnumeric(v)&&isscalar(v)&&isfinite(v)&&v>=1);
@@ -37,7 +39,6 @@ addParameter(p,'SectorHalfWidthSigma',4,@(v)isnumeric(v)&&isscalar(v)&&v>0);
 addParameter(p,'GammaBJ',0.73,@(v)isnumeric(v)&&isscalar(v)&&v>0);
 addParameter(p,'AlphaBJ',1.0,@(v)isnumeric(v)&&isscalar(v)&&v>0);
 addParameter(p,'Verbose',true,@(v)islogical(v)&&isscalar(v));
-addParameter(p,'mpi',1.0,@(v)isnumeric(v)&&isscalar(v)&&v>0);
 parse(p,funwaveInput,varargin{:});
 a = p.Results;
 
@@ -148,15 +149,16 @@ writeText(fullfile(out,'swan_outer_ripchannel.swn'),sprintf('%s\n',strjoin(cellf
 
 lines = {
     "#!/bin/bash"
+    sprintf('cm %s INPUT \\','swan_outer_ripchannel.swn')
     "sbatch --time=5760 \"
-       "--job-name="SWAN" \"
-       "--output="SWAN" \"
-       sprintf('"--chdir="%s" \"',out)
-    sprintf('"--ntasks=%d\"',p.mpi)
-       "--cpus-per-task=1\"
+       "--job-name=SWAN \"
+       "--output=SWAN   \"
+    sprintf('--chdir="%s" \\',out)
+    sprintf('--ntasks=%d  \\',a.mpi)
+       "--cpus-per-task=1 \"
        "--mail-user=coastesthydro@gmail.com \"
        "--mail-type=BEGIN,END,FAIL       \"
-    sprintf('"%s" -input %s -mpi %d ',p.swanrun, swan_outer_ripchannel,p.mpi)
+    sprintf('mpirun -np %d %s', a.mpi, a.swanexe)
       };
 writeText(fullfile(out,'run_swan.slurm'),sprintf('%s\n',strjoin(cellfun(@char,lines,'UniformOutput',false),newline)));
 

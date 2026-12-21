@@ -1,27 +1,31 @@
 clear; close all; clc
 
-% Add the folder containing build_ripchannel_swan_outer.m and
-% build_coawst_case.m. Also retain the existing FUNWAVE helper path.
-root    = '/storage/cms/grimesdj_lab/grimesdj/'
-comp    = '/scratch/grimesdj/ripchannel/';
+% ---------------------------------------------------
+%% prepare source/destination directories:
+% ---------------------------------------------------
+root    = '/storage/cms/grimesdj_lab/grimesdj/';% home dir
+comp    = '/scratch/grimesdj/ripchannel/';% where compute occurs
 thisDir = fileparts(mfilename('fullpath'));
 addpath(fullfile(root,'git','funwave','cases','ripchannel','code_belegaer'));
 
-archDIR    = fullfile(root,'coawst');
-coawstRoot = fullfile(root,'git','coawst');
-projectDir = fullfile(comp,'Projects','ripchannel');
-swanrun    = fullfile(root,'/software/SWAN-41.51-Linux/bin/swanrun');
+archDIR    = fullfile(root,'coawst');% local storage
+coawstRoot = fullfile(root,'git','coawst');% path to source code
+projectDir = fullfile(comp,'coawst');% project directory
+swanrun    = fullfile(root,'/software/SWAN-41.51-Linux/bin/swanrun');% swan source
+swanexe    = fullfile(root,'/software/SWAN-41.51-Linux/bin/swan.exe');
 RunOuterSWAN = false;
 
 % ---------------------------------------------------------------
 % Select one FUNWAVE rip-channel case
+% (need to extend this to suite of runs)
 % ---------------------------------------------------------------
 runBATHY = 'spreadRip'; 
 gridNAME = 'barRip1';
 runWAVES = 'h10t10s10d00';
 
 info         = ripchannel_run_info(runBATHY,runWAVES,0,gridNAME);
-funwaveINPUT = fullfile(info.rootSim,[gridNAME,'_',runWAVES,'_input.txt']);
+funwaveINPUT = fullfile(info.rootSim,'input.txt');
+%funwaveINPUT = fullfile(info.rootSim,[gridNAME,'_',runWAVES,'_input.txt']);
 
 % The ROMS input is generated automatically from the COAWST Rip_current
 % template by build_coawst_case.m. No case-specific ripchannel_ocean.in
@@ -31,7 +35,7 @@ funwaveINPUT = fullfile(info.rootSim,[gridNAME,'_',runWAVES,'_input.txt']);
 outerDir = fullfile(projectDir,['SWAN_outer_',gridNAME,'_',runWAVES]);
 % Generate the inner COAWST files in the case directory. The builder writes
 % ripchannel_ocean.in there from the stock template on every case generation.
-coupledDir = projectDir;
+coupledDir = fullfile(projectDir,['COAWST_inner_',gridNAME,'_',runWAVES]);
 
 % ---------------------------------------------------------------
 % Stage 1: coarse SWAN-only run on enlarged alongshore domain
@@ -45,6 +49,7 @@ outer = build_ripchannel_swan_outer(funwaveINPUT, ...
     'AlongshoreCoarsen',4, ...
     'Verbose',true,...
     'swanrun',swanrun,...
+    'swanexe',swanexe,...                       
     'mpi', 8);
 
 % SWAN 41.51 launcher. Set RunOuterSWAN=false if you prefer to execute
@@ -69,7 +74,7 @@ if ~isfile(nestFile)
 end
 
 % ---------------------------------------------------------------
-% Stage 2: COAWST on the original, smaller FUNWAVE domain
+% Stage 2: COAWST on the original FUNWAVE domain
 % ---------------------------------------------------------------
 % BOUNDNEST1 reads the 2-D spectral boundary data produced by NESTOUT.
 % No case-specific ROMS ocean input is required: the builder starts from
@@ -83,7 +88,8 @@ result = build_coawst_case(funwaveINPUT, ...
     'Coarsen',1, ...         % keep the original FUNWAVE x-y grid
     'Hours',6, ...           % patches ROMS NTIMES and inner SWAN duration
     'Dt',1.0, ...
-    'Ndtfast',40);
+    'Ndtfast',40,...
+    'mpi',128);
 
 fprintf('\nCompleted input generation.\n');
 fprintf('Outer SWAN directory: %s\n',outerDir);
