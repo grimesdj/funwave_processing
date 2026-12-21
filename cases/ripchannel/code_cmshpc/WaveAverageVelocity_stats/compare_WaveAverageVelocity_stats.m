@@ -11,9 +11,9 @@ outDIR = fullfile(rootDIR,'mat_data');
 compFigDIR = fullfile(rootDIR,'comp_figures');
 if ~exist(compFigDIR,'dir'), mkdir(compFigDIR); end
 
-inputFile = fullfile(outDIR,'BulkVelocityStats_RS.mat');
-zeroSpreadTolerance = 0.5;  % degrees
-geometryExponent = 0.5;     % G=(Wfeeder_x/Wrip_y)^geometryExponent
+inputFile = fullfile(outDIR,'BulkVelocityStats.mat');
+zeroSpreadTolerance = 1;  % degrees
+geometryExponent = 1;     % G=(Wfeeder_x/Wrip_y)^geometryExponent
 makePlots = true;
 graphicsVisible = 'on';
 
