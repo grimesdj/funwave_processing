@@ -1,0 +1,240 @@
+\message{ !name(ripchannel_velocity_scaling_methods.tex)}\documentclass[10pt]{article}
+\usepackage[margin=0.72in,headheight=14pt]{geometry}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,array}
+\usepackage{microtype}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{natbib}
+\usepackage{units}
+% \usepackage{xurl}
+\hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=blue!45!black,urlcolor=blue!45!black}
+\captionsetup{font=small,labelfont=bf,skip=4pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\emergencystretch}{2em}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{FUNWAVE--TVD rip-channel simulations}
+\fancyhead[R]{Velocity scaling methods}
+\fancyfoot[C]{\thepage}
+\newcommand{\Uscale}{\mathcal{U}_{M}}
+\newcommand{\Umax}{U_{\mathrm{rip}}}
+\newcommand{\Uex}{U_{\mathrm{ex}}}
+\newcommand{\Hs}{H_{s}}
+\newcommand{\lc}{\ell_{c}}
+\title{Rip-Current and Cross-Shore Exchange Velocity Statistics\\}
+\author{Update following summer-fall simulations}
+\date{December 2026}
+
+\begin{document}
+
+\message{ !name(ripchannel_velocity_scaling_methods.tex) !offset(-3) }
+
+\maketitle
+\vspace{-1.0em}
+
+\section{Overview}
+Rip-channel maximum and exchange (transport) velocity scales are
+estimated from a suite of FUNWAVE--TVD simulations and
+compared to the Moulton et al., 2017 rip-current velocity scaling. The results are
+consistent with the rip-current scaling but exhibit variation in current speed and exchange with varying rip-channel
+width.
+
+\subsection*{Bathymetry and forcing context}
+The model domain has $\Delta x=0.5$ m, $\Delta y=1$ m, and an
+alongshore length $L_y=3000$ m with periodic alongshore
+boundaries. The background profile is linear to $9-m$ depth, with a
+slope $s=0.03$ and still waterline at $x_0=50$ m. Bar and terrace
+perturbations are added to the profile with Gaussian shape,
+\begin{equation}
+ B(x)=a_c\exp\!\left[-\frac12\left(\frac{x-x_c}{w_c}\right)^2\right],
+\end{equation}
+whose amplitude is modulated alongshore to form the rip channel,
+\begin{equation}
+ B(x,y)=B(x)\left[1-r_c\exp\!\left(-\frac12\left(\frac{y-L_y/2}{\lc}\right)^2\right)\right],\qquad r_c=1.
+\end{equation}
+The channel center is $y_0=L_y/2$. The channel scale $\lc$ is
+varied from 25--150 m. The analyzed cross-shore features include an offshore bar
+($x_c=212$ m, $w_c=27.50$ m) and terrace ($205$ m, $36.60$ m), and a
+shoreward/lower bar ($150$ m, $16.83$ m) and  terrace
+($145$ m, $22.44$ m). Wave period is fixed $T_p=10$ s and direction is
+normally incident, with the run families varying $\Hs=[0.5\,\unit{m},\, 1.0\,\unit{m},\, 1.5\,\unit{m}s]$ and directional spread $\sigma_\theta=[1,2,4,10,20]$.
+
+\section{Velocity and exchange statistics}
+In the following, the velocities represent Helmholtz/rotational decompositions of the 30-s wave-averaged,
+\begin{equation}
+  U_x(x,y,t)=U_{\mathrm{rot,mean}}(x,y)+U_{\mathrm{rot}}(x,y,t),
+  \label{eq:utotal}
+\end{equation}
+and the 30-s wave averaged depth,
+\begin{equation}
+ H(x,y,t)=d(x,y)+\eta(x,y,t),
+\end{equation}
+with a mask for $H\leq0.01$ m is used to calculate transport
+statistics. The notation $\langle\cdot\rangle_t$ denotes
+time-averaging over the 6000-s simulation. 
+
+The maximum cross-shore velocity $U_\mathrm{rip}$ is estimated within
+the channel, $|y-y_0|<\lc$, and at the cross-shore location of the bar-crest $x=x_c$.
+
+The cross-shore exchange (transport) in the rip-channel is quantified
+using the exchange velocity defined as,
+\begin{equation}
+ U_{\mathrm{ex}}(x)=
+ \frac{\overline{\left\langle H\,U_{x}\,I_{\mathrm{off}}\right\rangle}}
+ {\overline{\left\langle H\right\rangle}},
+ \label{eq:uex}
+\end{equation}
+where $U_x$ is the cross-shore velocity and $I_\mathrm{off}$ is a
+logical array identifying where $U_x>0$ and the overline indicates
+alongshore averaging over the rip-channel $|y-y_0|<l_c$. 
+
+% \subsection*{Other masks and archived diagnostics}
+% For completeness, the compiler also defines an ambient band outside $5\lc$, a cross-shore interval between the shoreline region and $x_c$, and a breakpoint index. It archives velocity RMS, vorticity/enstrophy-like measures, free-surface setup differences, and channel/ambient profiles. These are useful diagnostics, but the three figures considered here use $\Umax$, $U_{\mathrm{ex,ch}}(x_{\mathrm{crest}})$, and the Moulton-based scale described below.
+
+\section{Rip-current velocity scale}
+The following analysis
+compares $U_\mathrm{rip}$ and $U_{\mathrm{ex}}(x_c)$ to the
+Moulton et al., 2017 rip-current velocity scaling,
+\[\mathcal{U}\sim \sqrt{2g\Delta \eta},\]
+where $\Delta \eta$ is an estimate of the breaking-wave induced set-up
+difference between the bar-crest and rip-channel--a theoretical
+pressure-head velocity scale. The implementation uses $g=9.8$ m
+s$^{-2}$ and a breaking parameter $\gamma=0.35$ (I need to go back and
+test the sensitivity to this choice). The estimated breaking height
+follows from conservation of wave energy flux between the
+wavemaker/offshore reference state and the breaking location,
+$H_s^2C_{g0}=H_{\mathrm{br}}^2C_{g,\mathrm{br}}$. The Nwogu (1993)
+dispersion relation is used for $C_{g0}$, and the
+shallow-water approximations $C_{g,\mathrm{br}}\simeq\sqrt{g
+  h_{\mathrm{br}}}$ and
+$h_{\mathrm{br}}=H_{\mathrm{br}}/\gamma$ are used. Combining these gives,
+\begin{equation}
+ H_{\mathrm{br}}^5\frac{g}{\gamma}=H_s^4 C_{g0}^2,
+ \qquad
+ \boxed{H_{\mathrm{br}}=\left(\frac{H_s^4 C_{g0}^2\gamma}{g}\right)^{1/5}.}
+ \label{eq:hbr}
+\end{equation}
+
+The Moulton setup difference was then estimated as,
+\begin{equation}
+ \Delta\eta=\frac{\gamma^2}{16}
+ \left(\cos^2\theta_p+\frac12\right)
+ \max\!\left(\frac{H_{\mathrm{br}}}{\gamma}-h_{\mathrm{crest}},0\right).
+ \label{eq:detam}
+\end{equation}
+The angle in Eq.~\eqref{eq:detam} is the peak direction; the current
+runs are normally incident, $\theta_p=0^\circ$. The saturated
+surfzone limit, substitution of $H_\mathrm{br}\gamma$ for
+$h_\mathrm{channel}$, was not applied. 
+
+\section{Channel-scale calibration}
+For comparison between grids with different channel widths, $l_c$, dimensionless coefficients
+were fit between the Moulton velocity scale and maximum rip velocity
+and channel exchange velocity for runs with $\sigma_\theta=1$. Let $j$
+index simulations with a given $\lc$ and let $\mathcal{Z}(\lc)$ denote
+the nominal zero-spread reference subset. The fitted relationships are
+constrained to pass through the origin with:
+\begin{align}
+ U_{\mathrm{rip},j} &\simeq c_{\mathrm{rip}}(\lc)\,{\Uscale}_j,\qquad j\in\mathcal{Z}(\lc),\\
+ U_{\mathrm{ex},j} &\simeq c_{\mathrm{ex}}(\lc)\,{\Uscale}_j,\qquad j\in\mathcal{Z}(\lc).
+\end{align}
+% The MATLAB left-division operations are one-parameter least-squares fits with no intercept; equivalently,
+% \begin{equation}
+%  c_{\mathrm{rip}}=\frac{\sum_{j\in\mathcal Z}{\Uscale}_j U_{\mathrm{rip},j}}{\sum_{j\in\mathcal Z}{\Uscale}_j^2},\qquad
+%  c_{\mathrm{ex}}=\frac{\sum_{j\in\mathcal Z}{\Uscale}_j U_{\mathrm{ex},j}}{\sum_{j\in\mathcal Z}{\Uscale}_j^2}.
+%  \label{eq:coeff}
+% \end{equation}
+{(need to add a table with run counts for fit degrees of freedom)}
+The fitted coefficients are then applied to all runs having that same
+$\lc$, including the nonzero-spread cases and onshore vs offshore bar configurations. 
+% \textbf{Reference-set implementation detail.} The script selects reference runs using \texttt{spread <= 1}, rather than a strict equality test \texttt{spread == 0}. This is the code's operational definition of the zero/near-zero-spread reference set. If any 1$^\circ$ runs are included in the dataset, they will enter the calibration along with exactly zero-spread runs; this should be checked against the run identifiers before treating the coefficient as a strictly zero-spread fit.
+
+\begin{figure}[h!]
+\begin{minipage}{0.5\textwidth}
+% \begin{figure}[!]
+\centering
+\includegraphics[width=0.66\textwidth]{/Users/derekgrimes/Library/CloudStorage/OneDrive-UNC-Wilmington/SED/ripchannel/comparison_figures_20261119/Uscale_coefficient.pdf}
+\end{minipage}
+\begin{minipage}{0.5\textwidth}
+\caption{Channel-scale coefficients: $c_{\mathrm{rip}}$ (red),
+  $c_{\mathrm{ex}}$ (blue), for varying rip-channel length-scale
+  $l_c$. For reference, a geometric contraction coefficient $\bar{x_c}/l_c$ is shown (dashed).}
+\label{fig:coeff}
+\end{minipage}
+\end{figure}
+
+\newpage
+\begin{figure}[!h]
+\vspace{-0.15em}
+\noindent
+\begin{minipage}[t]{0.45\textwidth}
+\centering
+\includegraphics[width=\linewidth]{/Users/derekgrimes/Library/CloudStorage/OneDrive-UNC-Wilmington/SED/ripchannel/comparison_figures_20261119/Umax_total_vs_Uscale_all.pdf}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.45\textwidth}
+\centering
+\includegraphics[width=\linewidth]{/Users/derekgrimes/Library/CloudStorage/OneDrive-UNC-Wilmington/SED/ripchannel/comparison_figures_20261119/Uex_vs_Uscale_all.pdf}
+\end{minipage}
+
+\caption{(left) Maximum offshore rip-current velocity
+  $U_{\mathrm{rip}}$ and (right) Channel exchange velocity
+  $U_{\mathrm{ex}}$ versus rip-current velocity scale
+  $c_{\mathrm{rip}}\Uscale$. Light gray background markers indicate
+  results before applying fit coefficients. The foreground marker color
+  identifies directional spread $\sigma_\theta$, marker size
+  identifies significant wave height $H_s$, and marker shape
+  identifies the four cross-shore bar/terrace configurations (their
+  $x_c,w_c$ values are given in the legend).}
+\label{fig:Uscale}
+\end{figure}
+
+\section{Results}
+The channel-scale calibration coefficients both decrease with
+increasing rip-channel width (Fig.~\ref{fig:coeff}). The rip-current
+maximum velocity coefficient (red) is $>1$ for narrow channels
+($l_c\le50~\unit{m}$) and decreases above. The exchange coefficient
+(blue) is smaller, as it represents a stream averaged velocity. The
+dashed curve, $\overline{(x_c-x_0)}/\lc$, is a geometric reference
+based on the ratio of the average surf-zone width to the varying
+rip-channel length, representing converging streamlines from feeder
+to rip-current.
+
+The simulated velocity statistics are well represented by the
+rip-channel velocity scaling (Figure~\ref{fig:Uscale}a-b). Applying
+the channel-length coefficient improves the relationship (colored
+vs. light gray markers). There is a weak stratification in the scatter
+with directional spread; on average, the more directionally spread
+cases have slightly higher modeled values (compare orange to black
+markers).
+
+\section{Moving Forward}
+I am working on a set of matching COAWST simulations to evaluate
+whether variations with rip-channel width exist in the wave-averaged setup (I
+hope they do!). I think the geometric scaling is correct, but that the
+rip-current width (neck?) does not strictly scale with the channel
+width ({\it i.e.,~} relatively wide for narrow channels and narrow for
+wide channels).
+
+I'll be expanding the statistical analyses to
+include the global mean and eddy kinetic energy variations between
+runs, and transport/exchange characteristics outside the
+rip-channel. And I'll be revisiting some of the rip-current
+variability (meandering/eddy shedding) that was in my Ocean Sciences
+Poster. The overall idea is to evaluate how much the mean flow
+changes (if at all) and exchange/mixing statistics vary in a wave-resolving model with directional
+spread. Is this relationship predictable? 
+
+\textbf{References}
+
+Moulton et al. (2017), \emph{JGR: Oceans}, 122, 3799--3816, \href{https://doi.org/10.1002/2016JC012222}{doi:10.1002/2016JC012222}.
+\newline
+Nwogu, K. (1993), \emph{JWPCOE}, 119-6, 618--638, \href{https://doi.org/10.1061/(ASCE)0733-950X(1993)119:6(618)}.
+
+\end{document}
+
+\message{ !name(ripchannel_velocity_scaling_methods.tex) !offset(-240) }
