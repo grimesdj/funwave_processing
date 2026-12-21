@@ -13,8 +13,9 @@
 % at the bar-crest or breakpoint station. uRip and sigmaRip are its temporal
 % mean and standard deviation, respectively.
 %
-% The alongshore spectrum uses a periodic, unwindowed FFT. Cross-shore spectra use a Hamming window. Spectral density is
-% normalized so integral(S dk) reproduces the corresponding spatial variance.
+% Width diagnostics include velocity-profile FWHM and transport-equivalent
+% widths W_Q = integral(q ds)/max(q), with q the directed depth-integrated
+% transport per unit width. Existing channel and feeder masks are preserved.
 
 clearvars; close all; clc;
 
@@ -182,7 +183,11 @@ for icase = 1:numel(cfg.CASES)
             warning('Channel mask has fewer than two y rows for %s; using nearest 3 rows.',RUN);
             [~,iyc]=min(abs(y-y0)); channelMask=max(1,iyc-1):min(Ny,iyc+1); channelMask=logical(accumarray(channelMask(:),1,[Ny 1])>0);
         end
-        % Feeder bands are immediately outside the channel mask on either side.
+        % Feeder bands are exactly as configured in the supplied script.
+        % Note: cfg.feederInnerFactor=sqrt(8) is greater than
+        % cfg.feederOuterFactor=2, so the first inequalities are empty and
+        % the existing two-grid-row fallback below is used. Bounds are not
+        % silently reordered or changed here.
         yin1=cfg.feederInnerFactor*meta.lc; yin2=cfg.feederOuterFactor*meta.lc;
         yLowMask = (y >= y0-yin2) & (y < y0-yin1);
         yHighMask= (y > y0+yin1) & (y <= y0+yin2);
@@ -227,13 +232,66 @@ for icase = 1:numel(cfg.CASES)
             vFeeder_x_t=nan(Nx,Nt); vFeeder_vs_x=nan(Nx,1);
         end
 
-        % Width diagnostics use half-maximum widths of the positive rip jet
-        % and absolute feeder-difference profile. These are measured, not prescribed.
+        % 4) Widths and transport-weighted depths. The existing FWHM
+        % diagnostics are retained exactly; new transport widths are computed
+        % independently from directed depth-integrated transport profiles.
+        dyWeights = coordinate_widths(y);
+        dxWeights = coordinate_widths(x);
+
+        % Offshore-directed rip transport at bar crest and breakpoint.
+        qRipY_crest_t  = H(:,iCrest,:) .* max(Utotal(:,iCrest,:),0);
+        hqRipY_crest_t = H(:,iCrest,:).^2 .* max(Utotal(:,iCrest,:),0);
+        qRipY_BP_t     = H(:,iBP,:) .* max(Utotal(:,iBP,:),0);
+        hqRipY_BP_t    = H(:,iBP,:).^2 .* max(Utotal(:,iBP,:),0);
+        qRipY_crest  = mean(qRipY_crest_t,3,'omitnan');
+        hqRipY_crest = mean(hqRipY_crest_t,3,'omitnan');
+        qRipY_BP     = mean(qRipY_BP_t,3,'omitnan');
+        hqRipY_BP    = mean(hqRipY_BP_t,3,'omitnan');
+
+        % Restrict rip transport statistics to the SAME channelMask used
+        % for uRip(t); this does not alter the user's channel-mask bounds.
+        yRip = y(channelMask);
+        dyRip = dyWeights(channelMask);
+        qRipCrest = qRipY_crest(channelMask);
+        hqRipCrest = hqRipY_crest(channelMask);
+        qRipBP = qRipY_BP(channelMask);
+        hqRipBP = hqRipY_BP(channelMask);
+        Qrip_crest = sum(qRipCrest(:).*dyRip(:),'omitnan');
+        Qrip_BP    = sum(qRipBP(:).*dyRip(:),'omitnan');
+        Hr_crest = safe_weighted_mean(hqRipCrest,dyRip,qRipCrest);
+        Hr_BP    = safe_weighted_mean(hqRipBP,dyRip,qRipBP);
+        WripY_transport_crest = equivalent_transport_width(yRip,qRipCrest);
+        WripY_transport_BP    = equivalent_transport_width(yRip,qRipBP);
+
+        % Feeder transport profiles use the EXISTING yLowMask/yHighMask.
+        % Low-y feeder is directed +y; high-y feeder is directed -y.
+        [qLowX,hqLowX]   = band_transport_profile(H,Vtotal,yLowMask,+1,Nx,Nt);
+        [qHighX,hqHighX] = band_transport_profile(H,Vtotal,yHighMask,-1,Nx,Nt);
+        qFeederX  = qLowX + qHighX;
+        hqFeederX = hqLowX + hqHighX;
+        Qfeeder = sum(qFeederX(:).*dxWeights(:),'omitnan');
+        Hf = safe_weighted_mean(hqFeederX,dxWeights,qFeederX);
+        WfeederX_transport = equivalent_transport_width(x,qFeederX);
+
+        % Preserve the original FWHM measures and all user-defined masks.
         WripY_crest = fwhm_about_peak(y,uRip_vs_y_crest,y0,true,meta.Ly);
         WripY_BP = fwhm_about_peak(y,uRip_vs_y_BP,y0,true,meta.Ly);
         WfeederX = fwhm_about_peak(x,vFeeder_vs_x,NaN,false,NaN);
+
+        % Geometry is diagnostic only; it is not applied to Uscale or cRip.
         geometryWidthRatio = WfeederX / WripY_crest;
-        geometryFactor = sqrt(geometryWidthRatio); % editable hypothesis exponent=1/2
+        geometryWidthRatio_transport = WfeederX_transport / WripY_transport_crest;
+        geometryDepthRatio = Hf / Hr_crest;
+        % Depth x FWHM width ratio is an approximate cross-sectional-area
+        % ratio. The transport-equivalent width ratio already includes H
+        % through q=H|u| and must NOT be multiplied by H again.
+        geometryDepthWidthRatio = (Hf*WfeederX) / (Hr_crest*WripY_crest);
+        geometryTransportRatio = geometryWidthRatio_transport;
+        if isfinite(Qrip_crest) && Qrip_crest>0
+            transportClosure = Qfeeder / Qrip_crest;
+        else
+            transportClosure = NaN;
+        end
 
         % 4) Domain-integrated depth-weighted mean and eddy kinetic energy.
         dx = coordinate_widths(x); dy = coordinate_widths(y);
@@ -304,7 +362,19 @@ for icase = 1:numel(cfg.CASES)
         R.uRip_vs_y_crest=uRip_vs_y_crest; R.uRip_vs_y_BP=uRip_vs_y_BP;
         R.vFeeder_vs_x=vFeeder_vs_x; R.vFeeder_x_t=vFeeder_x_t;
         R.WripY_crest=WripY_crest; R.WripY_BP=WripY_BP; R.WfeederX=WfeederX;
-        R.geometryWidthRatio=geometryWidthRatio; R.geometryFactor=geometryFactor;
+        R.WripY_transport_crest=WripY_transport_crest;
+        R.WripY_transport_BP=WripY_transport_BP;
+        R.WfeederX_transport=WfeederX_transport;
+        R.Hr_crest=Hr_crest; R.Hr_BP=Hr_BP; R.Hf=Hf;
+        R.Qrip_crest=Qrip_crest; R.Qrip_BP=Qrip_BP; R.Qfeeder=Qfeeder;
+        R.qRipY_crest=qRipY_crest; R.qRipY_crest_channel=qRipCrest;
+        R.yRip_channel=yRip; R.qRipY_BP=qRipY_BP; R.qFeederX=qFeederX;
+        R.geometryWidthRatio=geometryWidthRatio;
+        R.geometryWidthRatio_transport=geometryWidthRatio_transport;
+        R.geometryDepthRatio=geometryDepthRatio;
+        R.geometryDepthWidthRatio=geometryDepthWidthRatio;
+        R.geometryTransportRatio=geometryTransportRatio;
+        R.transportClosure=transportClosure;
         R.domainMKE=domainMKE; R.domainEKE=domainEKE; R.domainKE=domainKE;
         R.domainMKE_areaMean=domainMKE_areaMean; R.domainEKE_areaMean=domainEKE_areaMean;
         R.channelMKE=channelMKE; R.channelEKE=channelEKE;
@@ -417,6 +487,45 @@ function [S,k]=spatial_psd_1d(coord,A,isPeriodic,periodLength,nSmooth)
     end
 end
 
+function width=equivalent_transport_width(coord,q)
+% Equivalent rectangular width: integral(q ds)/max(q), for nonnegative q.
+    coord=coord(:); q=q(:);
+    if numel(coord)~=numel(q) || numel(q)<2, width=NaN; return; end
+    w=coordinate_widths(coord);
+    good=isfinite(q)&isfinite(w)&w>0;
+    if ~any(good), width=NaN; return; end
+    q(~good)=0;
+    qmax=max(q,[],'omitnan'); qint=sum(q.*w,'omitnan');
+    if ~isfinite(qmax)||qmax<=0||~isfinite(qint)||qint<=0
+        width=NaN;
+    else
+        width=qint/qmax;
+    end
+end
+
+function hEff=safe_weighted_mean(hq,weights,q)
+% Transport-weighted depth: hq=H*q, with q=H*directed velocity.
+    hq=hq(:); q=q(:); weights=weights(:);
+    good=isfinite(hq)&isfinite(q)&isfinite(weights)&weights>0&q>0;
+    denom=sum(q(good).*weights(good));
+    if denom<=0 || ~isfinite(denom), hEff=NaN;
+    else, hEff=sum(hq(good).*weights(good))/denom; end
+end
+
+function [qMean,hqMean]=band_transport_profile(H,V,bandMask,direction,Nx,Nt)
+% Alongshore-band-mean directed transport profile on cross-shore x.
+% direction=+1 selects V>0; direction=-1 selects V<0.
+    if ~any(bandMask), qMean=nan(Nx,1); hqMean=nan(Nx,1); return; end
+    Hb=H(bandMask,:,:);
+    Vdirected=max(direction*V(bandMask,:,:),0);
+    qBand=Hb.*Vdirected;
+    hqBand=Hb.^2.*Vdirected;
+    qXT=reshape(mean(qBand,1,'omitnan'),Nx,Nt);
+    hqXT=reshape(mean(hqBand,1,'omitnan'),Nx,Nt);
+    qMean=mean(qXT,2,'omitnan');
+    hqMean=mean(hqXT,2,'omitnan');
+end
+
 function width=fwhm_about_peak(coord,profile,center,positiveOnly,periodLength)
 % Width between half-maximum crossings around the dominant peak.
     coord=coord(:); p=profile(:);
@@ -477,17 +586,32 @@ function make_case_figures(R,outDir,cfg)
     sgtitle(titleTag,'Interpreter','none'); exportgraphics(f,fullfile(outDir,[runTag '_velocity_maps.png']),'Resolution',220); close(f);
 
     % Figure 2: jet and feeder profiles plus summary numbers.
-    f=figure('Visible',cfg.graphicsVisible,'Color','w','Position',[100 100 1050 650]);
-    tiledlayout(f,2,2,'TileSpacing','compact','Padding','compact');
+    f=figure('Visible',cfg.graphicsVisible,'Color','w','Position',[100 100 1350 800]);
+    tiledlayout(f,2,3,'TileSpacing','compact','Padding','compact');
     nexttile; plot(R.y-R.yCenter,R.uRip_vs_y_crest,'k-','LineWidth',1.5); hold on;
     plot(R.y-R.yCenter,R.uRip_vs_y_BP,'r--','LineWidth',1.5); xline(0,':'); grid on;
     xlabel('y-y_0 (m)'); ylabel('U (m s^{-1})'); title('Time-mean rip jet'); legend('Bar crest','Breakpoint','Location','best');
     nexttile; plot(R.x,R.vFeeder_vs_x,'b-','LineWidth',1.5); grid on; xlabel('x (m)'); ylabel('V_{low}-V_{high} (m s^{-1})'); title('Feeder-current difference');
+    nexttile; plot(R.yRip_channel-R.yCenter,R.qRipY_crest_channel,'k-','LineWidth',1.4); grid on;
+    xlabel('y-y_0 (m)'); ylabel('H U^+ (m^2 s^{-1})'); title('Offshore rip transport profile');
+    nexttile; plot(R.x,R.qFeederX,'b-','LineWidth',1.4); grid on;
+    xlabel('x (m)'); ylabel('H |V_{in}| (m^2 s^{-1})'); title('Combined feeder transport profile');
     nexttile; bar([R.domainMKE R.domainEKE]); set(gca,'XTickLabel',{'Mean KE','Eddy KE'}); ylabel('Integrated KE per unit density (m^5 s^{-2})'); grid on;
     title('Domain-integrated kinetic energy');
     nexttile; axis off;
-    txt=sprintf(['u_{Rip}=%.3f m s^{-1}\n\\sigma_{Rip}=%.3f m s^{-1}\nu_{Rip,BP}=%.3f m s^{-1}\n\\sigma_{Rip,BP}=%.3f m s^{-1}\nW_{Rip,y}=%.1f m\nW_{Feeder,x}=%.1f m\nW_{Feeder}/W_{Rip}=%.3f'], ...
-        R.uRip,R.sigmaRip,R.uRip_BP,R.sigmaRip_BP,R.WripY_crest,R.WfeederX,R.geometryWidthRatio);
+    txt=sprintf(['u_{Rip}=%.3f m s^{-1}\n' ...
+        '\sigma_{Rip}=%.3f m s^{-1}\n' ...
+        'u_{Rip,BP}=%.3f m s^{-1}\n' ...
+        '\sigma_{Rip,BP}=%.3f m s^{-1}\n' ...
+        'FWHM W_{Rip,y}=%.1f m; W_{Feeder,x}=%.1f m\n' ...
+        'Transport W_{Rip,y}=%.1f m; W_{Feeder,x}=%.1f m\n' ...
+        'H_r=%.2f m; H_f=%.2f m\n' ...
+        'W_f/W_r (FWHM)=%.3f\n' ...
+        'W_f/W_r (transport)=%.3f\n' ...
+        '(H_f W_{f,FWHM})/(H_r W_{r,FWHM})=%.3f\nQ_{feeder}/Q_{rip}=%.3f'], ...
+        R.uRip,R.sigmaRip,R.uRip_BP,R.sigmaRip_BP, ...
+        R.WripY_crest,R.WfeederX,R.WripY_transport_crest,R.WfeederX_transport, ...
+        R.Hr_crest,R.Hf,R.geometryWidthRatio,R.geometryWidthRatio_transport,R.geometryDepthWidthRatio,R.transportClosure);
     text(0.05,0.95,txt,'Units','normalized','VerticalAlignment','top','FontSize',12);
     sgtitle(titleTag,'Interpreter','none'); exportgraphics(f,fullfile(outDir,[runTag '_rip_feeder_KE.png']),'Resolution',220); close(f);
 

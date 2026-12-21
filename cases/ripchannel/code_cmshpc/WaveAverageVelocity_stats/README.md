@@ -1,137 +1,120 @@
-# FUNWAVE-TVD rip-channel statistics workflow (RS revision)
+# FUNWAVE rip-current statistics update
 
-This bundle contains:
+These two MATLAB scripts are matched replacements for the uploaded
+`compile_WaveAverageVelocity_stats.m` and `compare_WaveAverageVelocity_stats.m`.
 
-1. `compile_WaveAverageVelocity_stats_RS.m` — processes each run listed in `runs_to_process.mat`, calculates run-level current, energy and spectrum diagnostics, saves a combined MAT archive, and writes per-run figures to `case_figures`.
-2. `compare_WaveAverageVelocity_stats_RS.m` — fits geometry-specific Moulton-style coefficients using zero-directional-spread cases, compares the full parameter set, and writes comparison figures/tables to `comp_figures`.
-3. `alongshore_spectra_estimate_RS.m` — corrected standalone one-sided spatial PSD function for periodic alongshore profiles.
+## What changed
 
-## 1. Input layout
+### 1. Raw Moulton calibration is unchanged
 
-The compile script assumes the existing project layout:
+The comparison script fits only
 
-```text
-/scratch/grimesdj/ripchannel/
-    spreadRip/
-        mat_data/
-            runs_to_process.mat   % contains run_dirs cell array
-            *info*<run-name>.mat % FUNWAVE run metadata
-    gapRip/
-        mat_data/...
-    gapRip1/
-        mat_data/...
-    highRip/
-        mat_data/...
-    highRip1/
-        mat_data/...
+- `uRip = c_uRip * Uscale0`
+- `sigmaRip = c_sigmaRip * Uscale0`
+
+using the narrow-spread subset (`spread <= zeroSpreadTolerance`) for each
+geometry group. No geometric ratio is multiplied into `Uscale0`, and no
+geometry-adjusted `cRip` or normalized velocity fit is calculated.
+
+The geometric quantities are retained as diagnostics and plotted against the
+raw fitted `c_uRip`.
+
+### 2. Existing masks are preserved
+
+The channel mask remains
+
+```matlab
+channelHalfLength = cfg.channelHalfLengthFactor*meta.lc;
+channelMask = abs(y-y0) <= channelHalfLength;
 ```
 
-Each run's info structure should provide the fields used in the original script, in particular `runName`, `rootMat`, `xc`, `wc`, `ac`, `lc`, `rc`, `Ly`, `x_shoreline`, `x_breakpoint`, and `hWM`. The rotational decomposition file is expected to be named:
+with `cfg.channelHalfLengthFactor = 2`.
 
-```text
-funwave_<run-name>_velocity_decomposition.nc
-```
+The feeder mask definitions and fallback are also retained exactly as
+provided. One detail to notice: the uploaded settings have
+`feederInnerFactor=sqrt(8)` and `feederOuterFactor=2.0`; because the former is
+larger, the initial feeder inequalities are empty and the existing fallback
+to the two grid rows immediately outside the channel mask is used. The scripts
+do not reorder or change those bounds; the fallback masks are used by both the
+velocity and transport calculations.
 
-and to contain `x`, `y`, `dep`, `eta`, `Urot_mean`, `Vrot_mean`, `Urot`, and `Vrot`. The assumed field arrangement is `[y,x]` for mean fields and `[y,x,time]` for time-dependent fields. The script attempts to transpose `[x,y]` input, then checks dimensions and stops with a descriptive error if they do not match.
+### 3. Two different width definitions are archived
 
-Edit the `USER SETTINGS` section at the top of the compile script to change `rootDIR`, `CASES`, feeder-band widths, spectral smoothing, output interval fallback, or graphics behavior.
+**Velocity-profile FWHM widths** preserve the original diagnostic:
 
-## 2. Definitions used
+- `WripY_crest`, `WripY_BP`: FWHM of the positive time-mean rip-jet velocity.
+- `WfeederX`: FWHM of the absolute feeder-difference profile.
 
-### Rip-current maximum and pulsing
-
-For each saved time, at the bar-crest and breakpoint cross-shore stations, the script calculates
-
-\[
-u_{\rm Rip}(t;x_s)=\max_{y\in\mathcal C}\{U_{\rm rot,mean}(y,x_s)+U_{\rm rot}(y,x_s,t)\},
-\]
-
-where the channel mask follows the previous script's definition,
+**Transport-equivalent widths** use a depth-integrated, directed transport
+profile `q`:
 
 \[
-\mathcal C: |y-L_y/2| < l_c.
+W_Q = \frac{\int q(s)\,ds}{\max_s q(s)}.
 \]
 
-The archived `uRip` is the temporal mean of the bar-crest maximum series, and `sigmaRip` (also archived as `stdRip`) is its sample standard deviation. `uRip_BP` and `sigmaRip_BP` are the corresponding breakpoint values. Time series at both stations are retained in the run record.
+For the rip, `q = H max(U,0)` is time-averaged at the bar crest / breakpoint
+and integrated over the existing channel mask (the same mask used for `uRip(t)`). For the two feeders, the
+script uses the existing low-y and high-y masks, selecting `V>0` on the
+low-y side and `V<0` on the high-y side, and sums their alongshore-band-mean
+transport profiles. This gives `WripY_transport_crest`,
+`WripY_transport_BP`, and `WfeederX_transport`.
 
-These statistics describe variability at the cadence of the saved rotational fields. When those inputs are 30-second wave-averaged snapshots, `sigmaRip` describes pulsing of the wave-averaged rip maximum, not the within-wave-cycle velocity variance.
+The transport-equivalent width is the width of a top-hat profile having the
+same integrated transport and the same peak transport density. Unlike FWHM,
+it integrates the positive directed transport profile over the selected support
+(the channel mask for rip transport; the existing feeder-current bands for feeder
+transport), including tails within that support.
 
-### Rip jet and feeder profiles
+### 4. Effective depths and continuity diagnostic
 
-`uRip_vs_y_crest` and `uRip_vs_y_BP` are time averages of total rotational cross-shore velocity (`Urot_mean + Urot`) at the corresponding x stations.
-
-The feeder profile is computed as requested:
+The effective depths are transport-weighted:
 
 \[
-v_{\rm Feeder}(x,t)=\langle V_{\rm mean}+V\rangle_{y_0-2l_c<y<y_0-l_c}
--\langle V_{\rm mean}+V\rangle_{y_0+l_c<y<y_0+2l_c},
+H_r = \frac{\int H\,q_r\,dy}{\int q_r\,dy},\qquad
+H_f = \frac{\int H\,q_f\,dx}{\int q_f\,dx}.
 \]
 
-with `y0=Ly/2`. Thus `vFeeder_vs_x` is the time mean of the low-y minus high-y feeder-band difference. The default bands are immediately outside the same `|y-y0|<lc` channel mask used in the earlier analysis. Change `feederInnerFactor` and `feederOuterFactor` at the top of the compile script if you want different bands.
+Here `q=H*directed_velocity`, so the numerator is evaluated using
+`H^2*directed_velocity`.
 
-The script estimates current widths using a full width at half maximum (FWHM): positive rip-jet profile around the y-domain centre, and absolute feeder-difference profile in x. These are diagnostics and are `NaN` if a profile does not have resolvable half-maximum crossings inside the domain.
+The scripts archive `Qrip_crest`, `Qrip_BP`, `Qfeeder`, and
+`transportClosure = Qfeeder/Qrip_crest`. This is a diagnostic closure check;
+it need not equal one if the selected sections do not capture all exchange,
+or if storage / other pathways matter.
 
-The geometry ratio is
+The three geometry diagnostics are distinct:
 
-\[
-R_W = W_{\rm feeder,x}/W_{\rm rip,y}.
-\]
+- `geometryWidthRatio`: feeder/rip FWHM width ratio.
+- `geometryWidthRatio_transport`: feeder/rip transport-equivalent width ratio.
+- `geometryDepthWidthRatio`: `(Hf*WfeederX)/(Hr*WripY_crest)`, an approximate
+  depth-times-FWHM cross-sectional-area ratio.
 
-The comparison script uses an editable exploratory multiplier
+The transport-equivalent width ratio already uses `H*|u|`; do not multiply it
+by `Hf/Hr` again. Effective depths are also retained independently.
 
-\[
-G=R_W^{\alpha},\qquad \alpha=0.5\;\text{by default}.
-\]
+## Outputs
 
-The width ratio itself is always retained. The square-root correction is a hypothesis to test, not a theoretically established law; change `geometryExponent` in the comparison script to test another exponent or set it to zero to disable the correction.
+The compile script saves the combined archive to `mat_data/BulkVelocityStats.mat`
+and case figures under `case_figures/<CASE>/`.
 
-### Domain-integrated kinetic energy
+The comparison script saves CSV tables and figures under `comp_figures/`.
+The new plots include raw `cRip` versus the geometric diagnostics, direct
+FWHM-versus-transport-width comparisons, effective depths, and feeder/rip
+transport closure.
 
-The run-level depth-weighted mean and eddy kinetic energy are calculated per unit density:
+## Run order
 
-\[
-MKE=\frac12\int_A \overline H\,(U_{\rm mean}^2+V_{\rm mean}^2)\,dA,
-\]
+1. Run `compile_WaveAverageVelocity_stats.m` to regenerate the MAT archive
+   with the new fields.
+2. Run `compare_WaveAverageVelocity_stats.m`.
 
-\[
-EKE=\frac12\int_A \overline{H(U'^2+V'^2)}\,dA.
-\]
+The comparison script expects the newly generated archive. An older
+`BulkVelocityStats.mat` will not contain the new transport-width and depth
+fields.
 
-The horizontal integration uses cell areas inferred from the x and y coordinate vectors. The integrated units per unit density are m^5 s^-2. Area-normalized versions are also archived.
+## Validation note
 
-### Alongshore and cross-shore spectra
-
-At three x locations—middle of the trough/terrace region, bar crest, and breakpoint—the script computes alongshore one-sided PSDs separately for `U` and `V`, and separately for mean fields (`Urot_mean`, `Vrot_mean`) and eddy fields (`Urot`, `Vrot`). Eddy PSDs are averaged over saved times.
-
-Cross-shore PSDs are calculated on the rip centreline and on south/north feeder rows. For nonperiodic x, a symmetric Hamming window is applied. Alongshore y is treated as periodic and is not tapered. If y includes a duplicated periodic endpoint, the duplicate is removed before the FFT.
-
-Wavenumbers are in cycles m^-1 (the convention used by the original `alongshore_spectra_estimate.m`), and spectra have units velocity^2 m. The spatial PSD normalization is corrected to
-
-\[
-S(k)=\frac{\Delta s}{\sum_n w_n^2}|\mathcal F\{wq\}|^2,
-\]
-
-with one-sided doubling of positive frequencies excluding DC and Nyquist. The zero-wavenumber mode is stored but omitted from log-log plots. The alongshore transform is unwindowed because the domain is periodic. The old helper's normalization (`|FFT|^2/(dy*N)`) was not dimensionally consistent for a PSD in cycles/m; the new helper uses `dy/N` for an unwindowed periodic record, satisfying Parseval's relation.
-
-The compile script also stores temporal PSDs of the crest and breakpoint rip-maximum time series. It reads a time coordinate named `time`, `Time`, `t`, `time_avg`, or `time_average` when available. If none is available, it uses `cfg.defaultStatsDt` (default 30 s; chosen to align with the previous comparison script's `compute_spectra(...,30,...)` call). **Verify this fallback against the actual sampling interval before interpreting pulsing frequencies.**
-
-## 3. Run the scripts
-
-1. Edit the settings at the top of `compile_WaveAverageVelocity_stats_RS.m`, particularly `rootDIR` and `CASES`.
-2. Run the compile script. It writes:
-   - `rootDIR/mat_data/BulkVelocityStats_RS.mat` (combined archive; does not overwrite the legacy `BulkVelocityStats.mat`)
-   - one `WaveAverageVelocityStats_RS.mat` in each processed case's `mat_data`
-   - per-run figures under `rootDIR/case_figures/<CASE>/`
-3. Run `compare_WaveAverageVelocity_stats_RS.m`. It reads the `_RS` combined archive and writes coefficient/run-summary CSV files and comparison figures under `rootDIR/comp_figures/`.
-
-## 4. Important interpretation and validation checks
-
-- `uRip` is the mean of instantaneous-in-time maxima along y, not the maximum of the time-mean field. `sigmaRip` is the temporal standard deviation of that maximum series.
-- The channel mask intentionally follows the legacy analysis (`|y-Ly/2|<lc`). Confirm that `info.lc` denotes the half-width of that y-mask in every geometry. If `lc` has a different geometric interpretation in any case, edit `channelHalfLengthFactor` or replace this mask with the correct case metadata.
-- The feeder regions are set by the two adjacent bands `lc` to `2*lc` from the centreline. Confirm these bands are outside the physical channel and do not overlap the periodic boundary.
-- Check that x and y coordinates are in metres, and that the velocity fields are depth-averaged fields with consistent sign conventions across runs.
-- The spectral analyses assume y is a uniform periodic grid. The helper can detect a duplicated endpoint; the compile script's internal function resamples nonuniform coordinates before transforming. For periodic y, confirm `info.Ly` matches the true periodic length.
-- The cross-shore transform resamples a nonuniform x grid to a uniform coordinate before applying the Hamming window. This makes the FFT wavenumber axis meaningful but introduces interpolation; inspect sensitivity to resolution and x-range.
-- The zero-spread coefficient fit is performed independently for each geometry key, using all finite zero-spread runs in that geometry. The fit is through the origin, matching the original Moulton-style coefficient approach.
-- The `geometryExponent=0.5` multiplier is exploratory. Review the raw `WfeederX_m`, `WripY_m`, and `WidthRatio` values before treating the corrected scale as physically meaningful.
-- The scripts were written against the uploaded MATLAB files and their stated variable conventions, but could not be executed against your FUNWAVE NetCDF run archive in this environment. Please test on one representative run first and inspect the generated profiles, sampling interval, masks, and Parseval/variance consistency before processing the full ensemble.
+The scripts were edited and statically inspected, but were not executed against
+the FUNWAVE NetCDF archive in this environment. Please run one case first and
+inspect its `*_rip_feeder_KE.png`, especially the transport profiles and
+`Qfeeder/Qrip` closure, before processing the full ensemble.

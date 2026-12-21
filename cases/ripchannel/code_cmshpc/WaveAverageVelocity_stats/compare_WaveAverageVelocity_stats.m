@@ -13,7 +13,6 @@ if ~exist(compFigDIR,'dir'), mkdir(compFigDIR); end
 
 inputFile = fullfile(outDIR,'BulkVelocityStats.mat');
 zeroSpreadTolerance = 1;  % degrees
-geometryExponent = 1;     % G=(Wfeeder_x/Wrip_y)^geometryExponent
 makePlots = true;
 graphicsVisible = 'on';
 
@@ -34,13 +33,11 @@ for ir=1:nRun, geometryKeys{ir}=RUNS(ir).meta.geometryKey; end
 nGroup=numel(uniqueGeometryKeys);
 
 %% --------------------- FIT ZERO-SPREAD COEFFICIENTS ------------------
-% Model forms:
-%   uRip      = c_uRip      * U_Moulton
-%   sigmaRip  = c_sigmaRip  * U_Moulton
-%   uRip      = c_uRip_geom * U_Moulton * G
-%   sigmaRip  = c_sigma_geom* U_Moulton * G
-% where G=(W_feeder,x / W_rip,y)^geometryExponent. This geometric correction
-% is an exploratory hypothesis; the raw width ratio is always archived.
+% Fit only the unmodified Moulton scaling:
+%   uRip     = c_uRip     * U_Moulton
+%   sigmaRip = c_sigmaRip * U_Moulton
+% Geometric width/depth ratios are diagnostics plotted against c_uRip;
+% they are NOT multiplied into U_Moulton and do not enter the cRip fit.
 Coeff=struct([]);
 for ig=1:nGroup
     idx=find(groupID==ig);
@@ -48,47 +45,50 @@ for ig=1:nGroup
     Usc=arrayfun(@(r)r.Uscale0,RUNS(idx0)).';
     u=arrayfun(@(r)r.uRip,RUNS(idx0)).';
     su=arrayfun(@(r)r.sigmaRip,RUNS(idx0)).';
-    G=arrayfun(@(r)r.geometryWidthRatio^geometryExponent,RUNS(idx0)).';
-    use= isfinite(Usc)&Usc>0;
+    use=isfinite(Usc)&Usc>0&isfinite(u)&isfinite(su);
     cU=fit_through_origin(Usc(use),u(use));
     cS=fit_through_origin(Usc(use),su(use));
-    cUG=fit_through_origin(Usc(use).*G(use),u(use));
-    cSG=fit_through_origin(Usc(use).*G(use),su(use));
 
     Coeff(ig).geometryKey=uniqueGeometryKeys{ig};
     Coeff(ig).nRuns=numel(idx);
     Coeff(ig).nZeroSpread=numel(idx0);
+    Coeff(ig).meanLc=mean(arrayfun(@(r)r.meta.lc,RUNS(idx0)),'omitnan');
     Coeff(ig).c_uRip=cU;
     Coeff(ig).c_sigmaRip=cS;
-    Coeff(ig).c_uRip_geom=cUG;
-    Coeff(ig).c_sigmaRip_geom=cSG;
-    Coeff(ig).meanWripY=mean(arrayfun(@(r)r.WripY_crest,RUNS(idx)),'omitnan');
-    Coeff(ig).meanWfeederX=mean(arrayfun(@(r)r.WfeederX,RUNS(idx)),'omitnan');
-    Coeff(ig).meanWidthRatio=mean(arrayfun(@(r)r.geometryWidthRatio,RUNS(idx)),'omitnan');
+    Coeff(ig).meanWripY_FWHM=mean(arrayfun(@(r)r.WripY_crest,RUNS(idx0)),'omitnan');
+    Coeff(ig).meanWfeederX_FWHM=mean(arrayfun(@(r)r.WfeederX,RUNS(idx0)),'omitnan');
+    Coeff(ig).meanWidthRatio_FWHM=mean(arrayfun(@(r)r.geometryWidthRatio,RUNS(idx0)),'omitnan');
+    Coeff(ig).meanWripY_transport=mean(arrayfun(@(r)r.WripY_transport_crest,RUNS(idx0)),'omitnan');
+    Coeff(ig).meanWfeederX_transport=mean(arrayfun(@(r)r.WfeederX_transport,RUNS(idx0)),'omitnan');
+    Coeff(ig).meanWidthRatio_transport=mean(arrayfun(@(r)r.geometryWidthRatio_transport,RUNS(idx0)),'omitnan');
+    Coeff(ig).meanHf=mean(arrayfun(@(r)r.Hf,RUNS(idx0)),'omitnan');
+    Coeff(ig).meanHr=mean(arrayfun(@(r)r.Hr_crest,RUNS(idx0)),'omitnan');
+    Coeff(ig).meanDepthRatio=mean(arrayfun(@(r)r.geometryDepthRatio,RUNS(idx0)),'omitnan');
+    Coeff(ig).meanTransportRatio=mean(arrayfun(@(r)r.geometryTransportRatio,RUNS(idx0)),'omitnan');
+    Coeff(ig).meanDepthWidthRatio=mean(arrayfun(@(r)r.geometryDepthWidthRatio,RUNS(idx0)),'omitnan');
 
-    % Attach coefficients and normalized responses to every run in this group.
+    % Attach only the raw Moulton-fit coefficients; geometry remains diagnostic.
     for jj=idx(:).'
         RUNS(jj).c_uRip=cU;
         RUNS(jj).c_sigmaRip=cS;
-        RUNS(jj).c_uRip_geom=cUG;
-        RUNS(jj).c_sigmaRip_geom=cSG;
-        RUNS(jj).geometryExponent=geometryExponent;
-        RUNS(jj).geometryFactorAlpha=RUNS(jj).geometryWidthRatio^geometryExponent;
-        RUNS(jj).uRip_normalized= safe_ratio(RUNS(jj).uRip,cU*RUNS(jj).Uscale0);
-        RUNS(jj).sigmaRip_normalized= safe_ratio(RUNS(jj).sigmaRip,cS*RUNS(jj).Uscale0);
-        RUNS(jj).uRip_geom_normalized= safe_ratio(RUNS(jj).uRip,cUG*RUNS(jj).Uscale0*RUNS(jj).geometryFactorAlpha);
-        RUNS(jj).sigmaRip_geom_normalized= safe_ratio(RUNS(jj).sigmaRip,cSG*RUNS(jj).Uscale0*RUNS(jj).geometryFactorAlpha);
+        RUNS(jj).uRip_normalized=safe_ratio(RUNS(jj).uRip,cU*RUNS(jj).Uscale0);
+        RUNS(jj).sigmaRip_normalized=safe_ratio(RUNS(jj).sigmaRip,cS*RUNS(jj).Uscale0);
     end
 end
 
 % Coefficient and run-summary tables.
 geomKeyCol=string({Coeff.geometryKey}).';
-nRunsCol=[Coeff.nRuns].'; nZeroCol=[Coeff.nZeroSpread].';
+nRunsCol=[Coeff.nRuns].'; nZeroCol=[Coeff.nZeroSpread].'; meanLcCol=[Coeff.meanLc].';
 cUCol=[Coeff.c_uRip].'; cSCol=[Coeff.c_sigmaRip].';
-cUGCol=[Coeff.c_uRip_geom].'; cSGCol=[Coeff.c_sigmaRip_geom].';
-wripCol=[Coeff.meanWripY].'; wfeedCol=[Coeff.meanWfeederX].'; ratioCol=[Coeff.meanWidthRatio].';
-CoeffTable=table(geomKeyCol,nRunsCol,nZeroCol,cUCol,cSCol,cUGCol,cSGCol,wripCol,wfeedCol,ratioCol, ...
-    'VariableNames',{'Geometry','NRuns','NZeroSpread','c_uRip','c_sigmaRip','c_uRip_geom','c_sigmaRip_geom','MeanWripY_m','MeanWfeederX_m','MeanWidthRatio'});
+wripFCol=[Coeff.meanWripY_FWHM].'; wfeedFCol=[Coeff.meanWfeederX_FWHM].'; ratioFCol=[Coeff.meanWidthRatio_FWHM].';
+wripQCol=[Coeff.meanWripY_transport].'; wfeedQCol=[Coeff.meanWfeederX_transport].'; ratioQCol=[Coeff.meanWidthRatio_transport].';
+hfCol=[Coeff.meanHf].'; hrCol=[Coeff.meanHr].'; depthRatioCol=[Coeff.meanDepthRatio].'; transportRatioCol=[Coeff.meanTransportRatio].'; depthWidthRatioCol=[Coeff.meanDepthWidthRatio].';
+CoeffTable=table(geomKeyCol,nRunsCol,nZeroCol,meanLcCol,cUCol,cSCol,wripFCol,wfeedFCol,ratioFCol, ...
+    wripQCol,wfeedQCol,ratioQCol,hfCol,hrCol,depthRatioCol,transportRatioCol,depthWidthRatioCol, ...
+    'VariableNames',{'Geometry','NRuns','NZeroSpread','MeanLc_m','c_uRip','c_sigmaRip', ...
+    'MeanWripY_FWHM_m','MeanWfeederX_FWHM_m','MeanWidthRatio_FWHM', ...
+    'MeanWripY_transport_m','MeanWfeederX_transport_m','MeanWidthRatio_transport', ...
+    'MeanHf_m','MeanHr_m','MeanDepthRatio_Hf_Hr','MeanTransportWidthRatio','MeanDepthWidthRatio'});
 caseCol=strings(nRun,1); runCol=strings(nRun,1); gridCol=strings(nRun,1);
 for ir=1:nRun
     caseCol(ir)=string(RUNS(ir).meta.CASE); runCol(ir)=string(RUNS(ir).meta.RUN); gridCol(ir)=string(RUNS(ir).meta.gridName);
@@ -98,12 +98,21 @@ RunSummary=table(caseCol,runCol,gridCol,height(:),periodRun,spread(:),channelLen
     arrayfun(@(r)r.uRip,RUNS).',arrayfun(@(r)r.sigmaRip,RUNS).', ...
     arrayfun(@(r)r.uRip_BP,RUNS).',arrayfun(@(r)r.sigmaRip_BP,RUNS).', ...
     arrayfun(@(r)r.WripY_crest,RUNS).',arrayfun(@(r)r.WfeederX,RUNS).', ...
-    arrayfun(@(r)r.geometryWidthRatio,RUNS).',arrayfun(@(r)r.domainMKE,RUNS).', ...
-    arrayfun(@(r)r.domainEKE,RUNS).',arrayfun(@(r)r.Uscale0,RUNS).', ...
-    'VariableNames',{'Case','Run','Grid','Hs_m','Tp_s','Spread_deg','ChannelLength_m','uRip_mps','sigmaRip_mps','uRipBP_mps','sigmaRipBP_mps','WripY_m','WfeederX_m','WidthRatio','DomainMKE','DomainEKE','UscaleMoulton'});
+    arrayfun(@(r)r.WripY_transport_crest,RUNS).',arrayfun(@(r)r.WfeederX_transport,RUNS).', ...
+    arrayfun(@(r)r.Hr_crest,RUNS).',arrayfun(@(r)r.Hf,RUNS).', ...
+    arrayfun(@(r)r.geometryWidthRatio,RUNS).',arrayfun(@(r)r.geometryWidthRatio_transport,RUNS).', ...
+    arrayfun(@(r)r.geometryDepthRatio,RUNS).',arrayfun(@(r)r.geometryTransportRatio,RUNS).', ...
+    arrayfun(@(r)r.geometryDepthWidthRatio,RUNS).', ...
+    arrayfun(@(r)r.Qrip_crest,RUNS).',arrayfun(@(r)r.Qfeeder,RUNS).', ...
+    arrayfun(@(r)r.transportClosure,RUNS).',arrayfun(@(r)r.domainMKE,RUNS).',arrayfun(@(r)r.domainEKE,RUNS).',arrayfun(@(r)r.Uscale0,RUNS).', ...
+    'VariableNames',{'Case','Run','Grid','Hs_m','Tp_s','Spread_deg','ChannelLength_m', ...
+    'uRip_mps','sigmaRip_mps','uRipBP_mps','sigmaRipBP_mps', ...
+    'WripY_FWHM_m','WfeederX_FWHM_m','WripY_transport_m','WfeederX_transport_m', ...
+    'Hr_crest_m','Hf_m','WidthRatio_FWHM','WidthRatio_transport','DepthRatio_Hf_Hr','TransportWidthRatio','DepthWidthRatio', ...
+    'Qrip_crest_m3s','Qfeeder_m3s','Qfeeder_over_Qrip','DomainMKE','DomainEKE','UscaleMoulton'});
 writetable(CoeffTable,fullfile(compFigDIR,'velocity_scaling_coefficients.csv'));
 writetable(RunSummary,fullfile(compFigDIR,'run_velocity_energy_summary.csv'));
-save(fullfile(outDIR,'ComparisonStats_RS.mat'),'RUNS','Coeff','CoeffTable','RunSummary','geometryExponent','zeroSpreadTolerance','-v7.3');
+save(fullfile(outDIR,'ComparisonStats_RS.mat'),'RUNS','Coeff','CoeffTable','RunSummary','zeroSpreadTolerance','-v7.3');
 
 %% --------------------------- PLOTTING ---------------------------------
 if makePlots
@@ -162,53 +171,82 @@ if makePlots
     sgtitle('Directional-spread dependence (normalization fitted at zero spread)');
     exportgraphics(f,fullfile(compFigDIR,'rip_velocity_and_pulsing_vs_spread.png'),'Resolution',250); close(f);
 
-    % 4. Width-corrected scaling comparisons for both mean and pulsing.
-    f=figure('Visible',graphicsVisible,'Color','w','Position',[100 100 1150 600]);
-    tiledlayout(f,1,2,'TileSpacing','compact','Padding','compact');
+    % 4. Geometric diagnostics versus channel geometry and raw cRip.
+    % No geometric factor is applied to U_Moulton or to the fitted cRip.
+    f=figure('Visible',graphicsVisible,'Color','w','Position',[100 100 1150 850]);
+    tiledlayout(f,2,2,'TileSpacing','compact','Padding','compact');
     nexttile; hold on; grid on; box on;
-    for ir=1:nRun
-        ig=groupID(ir); is=nearest_value_index(uniqueSpreads,spread(ir));
-        mk=markers{1+mod(ig-1,numel(markers))};
-        xx=RUNS(ir).c_uRip_geom*RUNS(ir).Uscale0*RUNS(ir).geometryFactorAlpha;
-        plot(xx,RUNS(ir).uRip,mk,'Color',colorMap(is,:),'MarkerSize',markerSize(ir),'LineWidth',1.2);
+    for ig=1:nGroup
+        plot(Coeff(ig).meanWidthRatio_FWHM,Coeff(ig).c_uRip,'o', ...
+            'MarkerSize',7,'LineWidth',1.2,'DisplayName',sprintf('l_c=%.0f m',Coeff(ig).meanLc));
     end
-    lim=finite_max([arrayfun(@(r)r.uRip,RUNS),arrayfun(@(r)r.Uscale0*r.c_uRip_geom*r.geometryFactorAlpha,RUNS)]);
-    if isfinite(lim)&&lim>0, plot([0 lim],[0 lim],'k--'); xlim([0 lim*1.05]); ylim([0 lim*1.05]); end
-    xlabel(sprintf('c_{uRip,geom} U_M (W_{feeder}/W_{rip})^{%.2f}',geometryExponent));
-    ylabel('u_{Rip} (m s^{-1})'); title('Mean rip velocity');
-    nexttile; hold on; grid on; box on;
-    for ir=1:nRun
-        ig=groupID(ir); is=nearest_value_index(uniqueSpreads,spread(ir));
-        mk=markers{1+mod(ig-1,numel(markers))};
-        xx=RUNS(ir).c_sigmaRip_geom*RUNS(ir).Uscale0*RUNS(ir).geometryFactorAlpha;
-        plot(xx,RUNS(ir).sigmaRip,mk,'Color',colorMap(is,:),'MarkerSize',markerSize(ir),'LineWidth',1.2);
-    end
-    lim=finite_max([arrayfun(@(r)r.sigmaRip,RUNS),arrayfun(@(r)r.Uscale0*r.c_sigmaRip_geom*r.geometryFactorAlpha,RUNS)]);
-    if isfinite(lim)&&lim>0, plot([0 lim],[0 lim],'k--'); xlim([0 lim*1.05]); ylim([0 lim*1.05]); end
-    xlabel(sprintf('c_{sigma,geom} U_M (W_{feeder}/W_{rip})^{%.2f}',geometryExponent));
-    ylabel('\sigma_{Rip} (m s^{-1})'); title('Rip pulsing');
-    sgtitle('Exploratory geometry-adjusted scaling; color indicates directional spread');
-    exportgraphics(f,fullfile(compFigDIR,'geometry_adjusted_uRip_sigmaRip_scaling.png'),'Resolution',250); close(f);
+    xlabel('Mean FWHM width ratio W_{f,x}/W_{r,y}'); ylabel('Raw c_{Rip}');
+    title('c_{Rip} versus FWHM geometric ratio'); legend('Location','bestoutside');
 
-    % 4b. Normalized response using the geometry-adjusted scale.
-    f=figure('Visible',graphicsVisible,'Color','w','Position',[100 100 1100 500]);
+    nexttile; hold on; grid on; box on;
+    for ig=1:nGroup
+        plot(Coeff(ig).meanWidthRatio_transport,Coeff(ig).c_uRip,'s', ...
+            'MarkerSize',7,'LineWidth',1.2,'DisplayName',sprintf('l_c=%.0f m',Coeff(ig).meanLc));
+    end
+    xlabel('Mean transport-width ratio W_{f,Q}/W_{r,Q}'); ylabel('Raw c_{Rip}');
+    title('c_{Rip} versus transport-width ratio'); legend('Location','bestoutside');
+
+    nexttile; hold on; grid on; box on;
+    for ir=1:nRun
+        is=nearest_value_index(uniqueSpreads,spread(ir));
+        plot(channelLength(ir),RUNS(ir).geometryWidthRatio_transport,'o', ...
+            'Color',colorMap(is,:),'MarkerSize',markerSize(ir),'LineWidth',1.1);
+    end
+    xlabel('Gaussian channel scale l_c (m)'); ylabel('W_{f,Q}/W_{r,Q}');
+    title('Transport-equivalent width ratio');
+
+    nexttile; hold on; grid on; box on;
+    for ig=1:nGroup
+        plot(Coeff(ig).meanDepthWidthRatio,Coeff(ig).c_uRip,'d', ...
+            'MarkerSize',7,'LineWidth',1.2,'DisplayName',sprintf('l_c=%.0f m',Coeff(ig).meanLc));
+    end
+    xlabel('(H_f W_{f,FWHM})/(H_r W_{r,FWHM})'); ylabel('Raw c_{Rip}');
+    title('c_{Rip} versus depth-width area ratio'); legend('Location','bestoutside');
+    sgtitle('Geometric diagnostics; c_{Rip} fitted without geometric correction');
+    exportgraphics(f,fullfile(compFigDIR,'cRip_geometric_diagnostics.png'),'Resolution',250); close(f);
+
+    % Continuity check: compare feeder inflow and rip-channel offshore transport.
+    f=figure('Visible',graphicsVisible,'Color','w','Position',[100 100 850 550]); hold on; grid on; box on;
+    for ir=1:nRun
+        is=nearest_value_index(uniqueSpreads,spread(ir));
+        plot(channelLength(ir),RUNS(ir).transportClosure,'o', ...
+            'Color',colorMap(is,:),'MarkerSize',markerSize(ir),'LineWidth',1.1);
+    end
+    yline(1,'k--','Q_{feeder}=Q_{rip}');
+    xlabel('Channel Gaussian scale l_c (m)'); ylabel('Q_{feeder}/Q_{rip}');
+    title('Transport closure using the existing feeder and channel sections');
+    exportgraphics(f,fullfile(compFigDIR,'feeder_rip_transport_closure.png'),'Resolution',250); close(f);
+
+    % 4b. Direct comparison of FWHM and transport-equivalent widths.
+    f=figure('Visible',graphicsVisible,'Color','w','Position',[100 100 1050 500]);
     tiledlayout(f,1,2,'TileSpacing','compact','Padding','compact');
     nexttile; hold on; grid on; box on;
     for ir=1:nRun
-        ig=groupID(ir); is=nearest_value_index(uniqueSpreads,spread(ir));
-        plot(spread(ir),RUNS(ir).uRip_geom_normalized,markers{1+mod(ig-1,numel(markers))}, ...
+        is=nearest_value_index(uniqueSpreads,spread(ir));
+        plot(RUNS(ir).WripY_crest,RUNS(ir).WripY_transport_crest,'o', ...
             'Color',colorMap(is,:),'MarkerSize',markerSize(ir),'LineWidth',1.1);
     end
-    yline(1,'k--'); xlabel('Directional spread (deg)'); ylabel('u_{Rip}/(c_{geom} U_M G)'); title('Mean rip velocity');
+    lim=finite_max([arrayfun(@(r)r.WripY_crest,RUNS),arrayfun(@(r)r.WripY_transport_crest,RUNS)]);
+    if isfinite(lim)&&lim>0, plot([0 lim],[0 lim],'k--'); end
+    xlabel('Rip-jet FWHM (m)'); ylabel('Rip transport-equivalent width (m)');
+    title('Rip-current width definitions');
     nexttile; hold on; grid on; box on;
     for ir=1:nRun
-        ig=groupID(ir); is=nearest_value_index(uniqueSpreads,spread(ir));
-        plot(spread(ir),RUNS(ir).sigmaRip_geom_normalized,markers{1+mod(ig-1,numel(markers))}, ...
+        is=nearest_value_index(uniqueSpreads,spread(ir));
+        plot(RUNS(ir).WfeederX,RUNS(ir).WfeederX_transport,'s', ...
             'Color',colorMap(is,:),'MarkerSize',markerSize(ir),'LineWidth',1.1);
     end
-    yline(1,'k--'); xlabel('Directional spread (deg)'); ylabel('\sigma_{Rip}/(c_{geom} U_M G)'); title('Rip pulsing');
-    sgtitle('Directional-spread response after geometric correction');
-    exportgraphics(f,fullfile(compFigDIR,'geometry_adjusted_rip_response_vs_spread.png'),'Resolution',250); close(f);
+    lim=finite_max([arrayfun(@(r)r.WfeederX,RUNS),arrayfun(@(r)r.WfeederX_transport,RUNS)]);
+    if isfinite(lim)&&lim>0, plot([0 lim],[0 lim],'k--'); end
+    xlabel('Feeder-profile FWHM (m)'); ylabel('Feeder transport-equivalent width (m)');
+    title('Feeder-current width definitions');
+    sgtitle('FWHM versus transport-equivalent width (color indicates directional spread)');
+    exportgraphics(f,fullfile(compFigDIR,'FWHM_vs_transport_widths.png'),'Resolution',250); close(f);
 
     % 4c. Domain-integrated mean/eddy kinetic energy versus wave conditions.
     f=figure('Visible',graphicsVisible,'Color','w','Position',[100 100 1100 750]);
@@ -244,25 +282,46 @@ if makePlots
     sgtitle('Domain-integrated depth-weighted kinetic energy');
     exportgraphics(f,fullfile(compFigDIR,'domain_MKE_EKE_vs_wave_conditions.png'),'Resolution',250); close(f);
 
-    % 5. Geometric widths and their ratio.
-    f=figure('Visible',graphicsVisible,'Color','w','Position',[100 100 1000 500]);
-    tiledlayout(f,1,2,'TileSpacing','compact','Padding','compact');
+    % 5. Measured widths and transport-weighted effective depths.
+    f=figure('Visible',graphicsVisible,'Color','w','Position',[100 100 1100 800]);
+    tiledlayout(f,2,2,'TileSpacing','compact','Padding','compact');
     nexttile; hold on; grid on; box on;
     for ir=1:nRun
-        ig=groupID(ir); is=nearest_value_index(uniqueSpreads,spread(ir));
-        plot(channelLength(ir),RUNS(ir).WripY_crest,markers{1+mod(ig-1,numel(markers))},'Color',colorMap(is,:), ...
+        is=nearest_value_index(uniqueSpreads,spread(ir));
+        plot(channelLength(ir),RUNS(ir).WripY_crest,'o','Color',colorMap(is,:), ...
             'MarkerSize',markerSize(ir),'LineWidth',1.1);
     end
-    xlabel('Channel alongshore length l_c (m)'); ylabel('Rip-jet FWHM W_{rip,y} (m)'); title('Rip jet width');
+    xlabel('Channel Gaussian scale l_c (m)'); ylabel('Rip-jet FWHM W_{r,y} (m)'); title('Rip width: FWHM');
+
     nexttile; hold on; grid on; box on;
     for ir=1:nRun
-        ig=groupID(ir); is=nearest_value_index(uniqueSpreads,spread(ir));
-        plot(channelLength(ir),RUNS(ir).geometryWidthRatio,markers{1+mod(ig-1,numel(markers))},'Color',colorMap(is,:), ...
+        is=nearest_value_index(uniqueSpreads,spread(ir));
+        plot(channelLength(ir),RUNS(ir).WripY_transport_crest,'s','Color',colorMap(is,:), ...
             'MarkerSize',markerSize(ir),'LineWidth',1.1);
     end
-    xlabel('Channel alongshore length l_c (m)'); ylabel('W_{feeder,x}/W_{rip,y}'); title('Feeder-to-rip width ratio');
-    sgtitle('Measured current widths');
-    exportgraphics(f,fullfile(compFigDIR,'rip_feeder_widths.png'),'Resolution',250); close(f);
+    xlabel('Channel Gaussian scale l_c (m)'); ylabel('Rip transport width W_{r,Q} (m)'); title('Rip width: transport equivalent');
+
+    nexttile; hold on; grid on; box on;
+    for ir=1:nRun
+        is=nearest_value_index(uniqueSpreads,spread(ir));
+        plot(channelLength(ir),RUNS(ir).Hf,'^','Color',colorMap(is,:), ...
+            'MarkerSize',markerSize(ir),'LineWidth',1.1);
+        plot(channelLength(ir),RUNS(ir).Hr_crest,'v','Color',colorMap(is,:), ...
+            'MarkerSize',markerSize(ir),'LineWidth',1.1);
+    end
+    xlabel('Channel Gaussian scale l_c (m)'); ylabel('Transport-weighted depth (m)');
+    title('Effective depths'); legend('H_f','H_r','Location','best');
+
+    nexttile; hold on; grid on; box on;
+    for ir=1:nRun
+        is=nearest_value_index(uniqueSpreads,spread(ir));
+        plot(channelLength(ir),RUNS(ir).geometryDepthWidthRatio,'d','Color',colorMap(is,:), ...
+            'MarkerSize',markerSize(ir),'LineWidth',1.1);
+    end
+    xlabel('Channel Gaussian scale l_c (m)'); ylabel('(H_f W_{f,FWHM})/(H_r W_{r,FWHM})');
+    title('Depth-width area ratio');
+    sgtitle('Measured current widths and effective depths');
+    exportgraphics(f,fullfile(compFigDIR,'rip_feeder_widths_depths.png'),'Resolution',250); close(f);
 
     % 6. Profiles and all alongshore/cross-shore spectra, grouped by geometry.
     for ig=1:nGroup
