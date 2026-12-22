@@ -13,12 +13,12 @@
 clearvars; close all; clc;
 
 %% ------------------------- USER SETTINGS -----------------------------
-rootDIR = '/scratch/grimesdj/ripchannel/';
-outDIR = fullfile(rootDIR,'mat_data');
+rootDIR    = '/scratch/grimesdj/ripchannel/';
+outDIR     = fullfile(rootDIR,'mat_data');
 compFigDIR = fullfile(rootDIR,'comp_figures_pooled');
 if ~exist(compFigDIR,'dir'), mkdir(compFigDIR); end
-inputFile = fullfile(outDIR,'BulkVelocityStats.mat');
-referenceSpreadMax = 1;        % sigma_theta <= this value is low-spread reference
+inputFile  = fullfile(outDIR,'BulkVelocityStats.mat');
+referenceSpreadMax = 1; % sigma_theta <= this value is low-spread reference
 makePlots = true;
 graphicsVisible = 'on';
 
@@ -31,23 +31,25 @@ if isempty(RUNS), error('RUNS is empty in %s.',inputFile); end
 nRun = numel(RUNS);
 
 %% ------------------------- CASE-LEVEL TABLE --------------------------
-CaseName = strings(nRun,1); RunName = strings(nRun,1); GridName = strings(nRun,1);
+CaseName   = strings(nRun,1); RunName  = strings(nRun,1); GridName = strings(nRun,1);
 Morphology = strings(nRun,1); Position = strings(nRun,1); ProfileClass = strings(nRun,1);
 Hs_m = nan(nRun,1); Tp_s = nan(nRun,1); Spread_deg = nan(nRun,1); Direction_deg = nan(nRun,1);
 ChannelLength_m = nan(nRun,1); Xc_m = nan(nRun,1); ShorelineX_m = nan(nRun,1);
-Convergence_x0 = nan(nRun,1); Convergence_shoreline = nan(nRun,1);
-UscaleMoulton = nan(nRun,1); uRip_mps = nan(nRun,1); sigmaRip_mps = nan(nRun,1);
-uRipBP_mps = nan(nRun,1); sigmaRipBP_mps = nan(nRun,1);
-Qrip_m3s = nan(nRun,1); QripOffshore_m3s = nan(nRun,1); QripOnshore_m3s = nan(nRun,1);
-Qfeeder_m3s = nan(nRun,1); Qfeeder_over_Qrip = nan(nRun,1); Qfeeder_over_QripOffshore = nan(nRun,1);
-WripQ_m = nan(nRun,1); WfeederQ_m = nan(nRun,1); Hrip_m = nan(nRun,1); Hfeeder_m = nan(nRun,1);
+Convergence_x0  = nan(nRun,1); Convergence_shoreline = nan(nRun,1);
+UscaleMoulton   = nan(nRun,1); uRip_mps             = nan(nRun,1); sigmaRip_mps = nan(nRun,1);
+uRipBP_mps      = nan(nRun,1); sigmaRipBP_mps       = nan(nRun,1);
+Qrip_m3s        = nan(nRun,1); QripOffshore_m3s     = nan(nRun,1); QripOnshore_m3s = nan(nRun,1);
+Qfeeder_m3s     = nan(nRun,1); Qfeeder_over_Qrip    = nan(nRun,1); Qfeeder_over_QripOffshore = nan(nRun,1);
+WripQ_m         = nan(nRun,1); WfeederQ_m           = nan(nRun,1);
+Hrip_m          = nan(nRun,1); Hfeeder_m            = nan(nRun,1);
 Wfeeder_over_Wrip = nan(nRun,1); AreaRatio_f_over_r = nan(nRun,1);
 uFeederPeak_mps = nan(nRun,1); uFeederTransport_mps = nan(nRun,1); uRipTransport_mps = nan(nRun,1);
-cRipTransport_i = nan(nRun,1); cFeederTransport_i = nan(nRun,1);
-DomainMKE = nan(nRun,1); DomainEKE = nan(nRun,1);
+cRipTransport_i = nan(nRun,1); cFeederTransport_i   = nan(nRun,1);
+DomainMKE       = nan(nRun,1); DomainEKE            = nan(nRun,1);
 
 for i = 1:nRun
     r = RUNS(i); m = r.meta;
+    % pre-allocate table 
     CaseName(i) = string(field_default(m,'CASE',''));
     RunName(i) = string(field_default(m,'RUN',''));
     GridName(i) = string(field_default(m,'gridName',''));
@@ -90,6 +92,7 @@ for i = 1:nRun
     DomainEKE(i) = field_default(r,'domainEKE',NaN);
 end
 
+% create case-level coefficients
 cRip_i = uRip_mps ./ UscaleMoulton;
 cSigmaRip_i = sigmaRip_mps ./ UscaleMoulton;
 CVRip = sigmaRip_mps ./ uRip_mps;
@@ -107,8 +110,9 @@ RunSummary = table(CaseName,RunName,GridName,Morphology,Position,ProfileClass, .
 %% -------------------------- POOLED FITS ------------------------------
 % The broad profile classes preserve the meaningful bar/terrace and
 % offshore/onshore contrasts without requiring exact geometry matches.
-groupNames = ["all","bar","terrace","bar_offshore","bar_onshore", ...
-              "terrace_offshore","terrace_onshore"];
+% For now, focus on either all or bar vs terrace, but can extend this to:
+% "bar_offshore","bar_onshore","terrace_offshore","terrace_onshore" 
+groupNames = ["all","bar","terrace"];
 PoolSummary = build_pool_summary(RunSummary,groupNames,referenceSpreadMax);
 lowRef = PoolSummary.Nref < 3 & PoolSummary.GroupClass ~= "all";
 if any(lowRef)
@@ -120,7 +124,7 @@ end
 % reference relationship at the same lc and profile class.
 cRip_ref_norm = nan(nRun,1); cSigma_ref_norm = nan(nRun,1);
 for i = 1:nRun
-    k = find(PoolSummary.GroupClass == ProfileClass(i) & ...
+    k = find(PoolSummary.GroupClass == Morphology(i) & ... %% change to ProfileClass to do Onshore/offshore comparison
              abs(PoolSummary.ChannelLength_m-ChannelLength_m(i)) < 1e-8,1);
     if ~isempty(k) && isfinite(PoolSummary.cp_ref(k)) && PoolSummary.cp_ref(k)>0
         cRip_ref_norm(i) = uRip_mps(i)/(PoolSummary.cp_ref(k)*UscaleMoulton(i));
@@ -129,7 +133,7 @@ for i = 1:nRun
         cSigma_ref_norm(i) = sigmaRip_mps(i)/(PoolSummary.cSigma_ref(k)*UscaleMoulton(i));
     end
 end
-RunSummary.cRip_ref_normalized = cRip_ref_norm;
+RunSummary.cRip_ref_normalized   = cRip_ref_norm;
 RunSummary.cSigma_ref_normalized = cSigma_ref_norm;
 % This width/depth normalization uses offshore-only transport because
 % Hrip and Wrip are defined from the offshore-directed transport profile.
@@ -138,8 +142,7 @@ RunSummary.QripOffshore_over_Umoulton_Hr_Wr = ...
 
 % Log-log power-law summaries c_p = A * lc^b, using reference fits.
 PowerLawSummary = build_powerlaw_summary(PoolSummary, ...
-    ["all","bar","terrace","bar_offshore","bar_onshore", ...
-     "terrace_offshore","terrace_onshore"]);
+    groupNames);
 
 %% -------------------- MULTIVARIATE DIAGNOSTICS -----------------------
 % The primary spread model controls for spread level, channel length, broad
@@ -211,9 +214,10 @@ save(fullfile(outDIR,'ComparisonStats_pooled.mat'),'RUNS','RunSummary', ...
 
 %% ---------------------------- FIGURES --------------------------------
 if makePlots
-    profileClasses = ["bar_offshore","bar_onshore","terrace_offshore","terrace_onshore"];
-    markers = {'o','s','d','^'};
-    colors = lines(numel(profileClasses));
+    profileClasses = ["all","bar","terrace"];% ["bar_offshore","bar_onshore","terrace_offshore","terrace_onshore"];
+    markers = {'o','s','d'}; %{'o','s','d','^'};
+    colors = cmocean('thermal',(numel(profileClasses)+1));
+    colors = colors(1:end-1,:);
 
     % 1. Pooled c_p against channel scale: reference and all-spread fits.
     f=figure('Visible',graphicsVisible,'Color','w','Position',[100 100 1100 500]);
