@@ -26,8 +26,8 @@ cfg.makePlots = true;
 cfg.savePerCaseMat = true;
 cfg.zeroSpreadTolerance = 1;       % deg, used later by comparison script
 cfg.channelHalfLengthFactor = 2;   % existing mask was |y-Ly/2| < info.lc
-cfg.feederInnerFactor = sqrt(8);   % bands immediately outside channel mask
-cfg.feederOuterFactor = 2.0;
+cfg.feederInnerFactor = 2.0;   % bands immediately outside channel mask
+cfg.feederOuterFactor = sqrt(8);
 cfg.spectralSmoothBins = 1;        % 1 = no smoothing; increase cautiously
 cfg.defaultStatsDt = 30;           % s; fallback if decomposition has no time coordinate
 cfg.graphicsVisible = 'on';
@@ -44,7 +44,7 @@ funwavePath = '/storage/cms/grimesdj_lab/grimesdj/git/funwave/';
 if exist(funwavePath,'dir'), addpath(genpath(funwavePath)); end
 
 %% ------------------------- PROCESS RUNS -------------------------------
-RUNS = struct([]);
+% RUNS = struct([]);
 runCount = 0;
 
 for icase = 1:numel(cfg.CASES)
@@ -383,7 +383,12 @@ for icase = 1:numel(cfg.CASES)
         R.yCenter=y0; R.channelMask=channelMask; R.yLowMask=yLowMask; R.yHighMask=yHighMask;
         R.Umean=UmeanWet; R.Vmean=VmeanWet;
         R.UeddyRMS=sqrt(mean(U.^2,3,'omitnan')); R.VeddyRMS=sqrt(mean(V.^2,3,'omitnan'));
-        runCount=runCount+1; RUNS(runCount)=R; %#ok<SAGROW>
+        if runCount==0
+            runCount=1;
+            RUNS=R;
+        else
+            runCount=runCount+1; RUNS(runCount)=R; %#ok<SAGROW>
+        end
 
         if cfg.makePlots
             make_case_figures(R,caseFigDir,cfg);
@@ -394,7 +399,7 @@ for icase = 1:numel(cfg.CASES)
         idxCase = arrayfun(@(r) strcmp(r.meta.CASE,CASE),RUNS);
         if any(idxCase)
             RUNS_CASE=RUNS(idxCase); %#ok<NASGU>
-            save(fullfile(matDir,'WaveAverageVelocityStats_RS.mat'),'RUNS_CASE','cfg','-v7.3');
+            save(fullfile(matDir,'WaveAverageVelocityStats.mat'),'RUNS_CASE','cfg','-v7.3');
         end
     end
 end
@@ -556,7 +561,7 @@ function Uscale=estimate_moulton_scale(info,x,meta)
     if ~isfinite(meta.height)||~isfinite(meta.period)||meta.period<=0||~isfinite(meta.xc), return; end
     g=9.8; gammaBr=0.35;
     h0=meta.hWM;
-    if ~isfinite(h0)||h0<=0, h0=9; fprintf('\nfixing wave-maker depth to h=9m in "estimate_moulton_scale"\n')end
+    if ~isfinite(h0)||h0<=0, h0=9; fprintf('\nfixing wave-maker depth to h=9m in "estimate_moulton_scale"\n'), end
     omega=2*pi/meta.period;
     if exist('groupSpeed_FunwaveTVD','file')==2
         % Match the original compile script's FUNWAVE-TVD group-speed helper.
@@ -599,20 +604,20 @@ function make_case_figures(R,outDir,cfg)
     nexttile; bar([R.domainMKE R.domainEKE]); set(gca,'XTickLabel',{'Mean KE','Eddy KE'}); ylabel('Integrated KE per unit density (m^5 s^{-2})'); grid on;
     title('Domain-integrated kinetic energy');
     nexttile; axis off;
-    txt=sprintf(['u_{Rip}=%.3f m s^{-1}\n' ...
-        '\sigma_{Rip}=%.3f m s^{-1}\n' ...
-        'u_{Rip,BP}=%.3f m s^{-1}\n' ...
-        '\sigma_{Rip,BP}=%.3f m s^{-1}\n' ...
-        'FWHM W_{Rip,y}=%.1f m; W_{Feeder,x}=%.1f m\n' ...
-        'Transport W_{Rip,y}=%.1f m; W_{Feeder,x}=%.1f m\n' ...
-        'H_r=%.2f m; H_f=%.2f m\n' ...
-        'W_f/W_r (FWHM)=%.3f\n' ...
-        'W_f/W_r (transport)=%.3f\n' ...
-        '(H_f W_{f,FWHM})/(H_r W_{r,FWHM})=%.3f\nQ_{feeder}/Q_{rip}=%.3f'], ...
+    txt=sprintf(['$u_{Rip}=%.3f~\\mathrm{m s^{-1}}$\n' ...
+        '$\\sigma_{Rip}=%.3f~\\mathrm{m s^{-1}}$\n' ...
+        '$u_{Rip,BP}=%.3f~\\mathrm{m s^{-1}}$\n' ...
+        '$\\sigma_{Rip,BP}=%.3f~\\mathrm{m s^{-1}}$\n' ...
+        'FWHM $W_{Rip,y}=%.1f~\\mathrm{m}$; $W_{Feeder,x}=%.1f~\\mathrm{m}$\n' ...
+        'Transport $W_{Rip,y}=%.1f~\\mathrm{m}$; $W_{Feeder,x}=%.1f~\\mathrm{m}$\n' ...
+        '$H_r=%.2f~\\mathrm{m}$; $H_f=%.2f~\\mathrm{m}$\n' ...
+        '$W_f/W_r$ (FWHM)=%.3f\n' ...
+        '$W_f/W_r$ (transport)=%.3f\n' ...
+        '$(H_f W_{f,FWHM})/(H_r W_{r,FWHM})$=%.3f \n $Q_{feeder}/Q_{rip}$=%.3f'], ...
         R.uRip,R.sigmaRip,R.uRip_BP,R.sigmaRip_BP, ...
         R.WripY_crest,R.WfeederX,R.WripY_transport_crest,R.WfeederX_transport, ...
         R.Hr_crest,R.Hf,R.geometryWidthRatio,R.geometryWidthRatio_transport,R.geometryDepthWidthRatio,R.transportClosure);
-    text(0.05,0.95,txt,'Units','normalized','VerticalAlignment','top','FontSize',12);
+    text(0.05,0.95,txt,'Units','normalized','VerticalAlignment','top','FontSize',12,'interpreter','latex');
     sgtitle(titleTag,'Interpreter','none'); exportgraphics(f,fullfile(outDir,[runTag '_rip_feeder_KE.png']),'Resolution',220); close(f);
 
     % Figure 3: alongshore spectra, rows = locations, columns = U and V.

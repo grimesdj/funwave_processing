@@ -23,7 +23,7 @@ D=load(inputFile,'RUNS','cfg');
 RUNS=D.RUNS;
 if isempty(RUNS), error('RUNS is empty in %s.',inputFile); end
 
-nRun=numel(RUNS);
+nRun  = numel(RUNS);
 spread=[RUNS.meta]; spread=[spread.spread];
 height=[RUNS.meta]; height=[height.height];
 channelLength=[RUNS.meta]; channelLength=[channelLength.lc];
@@ -33,11 +33,9 @@ for ir=1:nRun, geometryKeys{ir}=RUNS(ir).meta.geometryKey; end
 nGroup=numel(uniqueGeometryKeys);
 
 %% --------------------- FIT ZERO-SPREAD COEFFICIENTS ------------------
-% Fit only the unmodified Moulton scaling:
+% Fit the Moulton scaling:
 %   uRip     = c_uRip     * U_Moulton
 %   sigmaRip = c_sigmaRip * U_Moulton
-% Geometric width/depth ratios are diagnostics plotted against c_uRip;
-% they are NOT multiplied into U_Moulton and do not enter the cRip fit.
 Coeff=struct([]);
 for ig=1:nGroup
     idx=find(groupID==ig);
@@ -352,19 +350,19 @@ if makePlots
         f=figure('Visible',graphicsVisible,'Color','w','Position',[100 100 1250 900]);
         tiledlayout(f,3,2,'TileSpacing','compact','Padding','compact');
         for is=1:3
-            nexttile; hold on; grid on; box on;
+            nexttile; grid on; box on;
             for ir=idx(:).'
                 sp=RUNS(ir).alongSpec(is); cc=colorMap(nearest_value_index(uniqueSpreads,spread(ir)),:);
                 good=sp.ky>0;
-                loglog(sp.ky(good),max(sp.SUmean(good),eps),'-','Color',cc,'LineWidth',0.8+0.7*(height(ir)-hmin)/max(eps,hspan));
+                loglog(sp.ky(good),max(sp.SUmean(good),eps),'-','Color',cc,'LineWidth',0.8+0.7*(height(ir)-hmin)/max(eps,hspan));hold on;
                 loglog(sp.ky(good),max(sp.SUeddy(good),eps),'--','Color',cc,'LineWidth',0.8+0.7*(height(ir)-hmin)/max(eps,hspan));
             end
             xlabel('k_y (cycles m^{-1})'); ylabel('S_{UU} (m^3 s^{-2})'); title([RUNS(idx(1)).alongSpec(is).name ' : U']);
-            nexttile; hold on; grid on; box on;
+            nexttile;  grid on; box on;
             for ir=idx(:).'
                 sp=RUNS(ir).alongSpec(is); cc=colorMap(nearest_value_index(uniqueSpreads,spread(ir)),:);
                 good=sp.ky>0;
-                loglog(sp.ky(good),max(sp.SVmean(good),eps),'-','Color',cc,'LineWidth',0.8+0.7*(height(ir)-hmin)/max(eps,hspan));
+                loglog(sp.ky(good),max(sp.SVmean(good),eps),'-','Color',cc,'LineWidth',0.8+0.7*(height(ir)-hmin)/max(eps,hspan));hold on;
                 loglog(sp.ky(good),max(sp.SVeddy(good),eps),'--','Color',cc,'LineWidth',0.8+0.7*(height(ir)-hmin)/max(eps,hspan));
             end
             xlabel('k_y (cycles m^{-1})'); ylabel('S_{VV} (m^3 s^{-2})'); title([RUNS(idx(1)).alongSpec(is).name ' : V']);
@@ -377,20 +375,20 @@ if makePlots
         % pulsing-frequency diagnostic, now for both crest and breakpoint.
         f=figure('Visible',graphicsVisible,'Color','w','Position',[100 100 1050 500]);
         tiledlayout(f,1,2,'TileSpacing','compact','Padding','compact');
-        nexttile; hold on; grid on; box on;
+        nexttile; grid on; box on;
         for ir=idx(:).'
             cc=colorMap(nearest_value_index(uniqueSpreads,spread(ir)),:);
             q=RUNS(ir).temporalSpec; good=q.f>0;
             loglog(q.f(good),max(q.P_uRip(good),eps),'-','Color',cc, ...
-                'LineWidth',0.8+0.7*(height(ir)-hmin)/max(eps,hspan));
+                'LineWidth',0.8+0.7*(height(ir)-hmin)/max(eps,hspan));hold on;
         end
         xlabel('Frequency (Hz)'); ylabel('S_{uRip} (m^2 s^{-2} Hz^{-1})'); title('Bar-crest rip maximum');
-        nexttile; hold on; grid on; box on;
+        nexttile; grid on; box on;
         for ir=idx(:).'
             cc=colorMap(nearest_value_index(uniqueSpreads,spread(ir)),:);
             q=RUNS(ir).temporalSpec; good=q.f>0;
             loglog(q.f(good),max(q.P_uRip_BP(good),eps),'-','Color',cc, ...
-                'LineWidth',0.8+0.7*(height(ir)-hmin)/max(eps,hspan));
+                'LineWidth',0.8+0.7*(height(ir)-hmin)/max(eps,hspan)); hold on;
         end
         xlabel('Frequency (Hz)'); ylabel('S_{uRip,BP} (m^2 s^{-2} Hz^{-1})'); title('Breakpoint rip maximum');
         sgtitle(['Rip pulsing spectra (color=spread, linewidth=H_s): ' key],'Interpreter','none');
@@ -400,19 +398,19 @@ if makePlots
         f=figure('Visible',graphicsVisible,'Color','w','Position',[100 100 1250 900]);
         tiledlayout(f,3,2,'TileSpacing','compact','Padding','compact');
         for is=1:3
-            nexttile; hold on; grid on; box on;
+            nexttile; grid on; box on;
             for ir=idx(:).'
                 sp=RUNS(ir).crossSpec(is); cc=colorMap(nearest_value_index(uniqueSpreads,spread(ir)),:);
                 good=sp.kx>0;
-                loglog(sp.kx(good),max(sp.SUmean(good),eps),'-','Color',cc,'LineWidth',0.8+0.7*(height(ir)-hmin)/max(eps,hspan));
+                loglog(sp.kx(good),max(sp.SUmean(good),eps),'-','Color',cc,'LineWidth',0.8+0.7*(height(ir)-hmin)/max(eps,hspan)); hold on; 
                 loglog(sp.kx(good),max(sp.SUeddy(good),eps),'--','Color',cc,'LineWidth',0.8+0.7*(height(ir)-hmin)/max(eps,hspan));
             end
             xlabel('k_x (cycles m^{-1})'); ylabel('S_{UU} (m^3 s^{-2})'); title([RUNS(idx(1)).crossSpec(is).name ' : U']);
-            nexttile; hold on; grid on; box on;
+            nexttile; grid on; box on;
             for ir=idx(:).'
                 sp=RUNS(ir).crossSpec(is); cc=colorMap(nearest_value_index(uniqueSpreads,spread(ir)),:);
                 good=sp.kx>0;
-                loglog(sp.kx(good),max(sp.SVmean(good),eps),'-','Color',cc,'LineWidth',0.8+0.7*(height(ir)-hmin)/max(eps,hspan));
+                loglog(sp.kx(good),max(sp.SVmean(good),eps),'-','Color',cc,'LineWidth',0.8+0.7*(height(ir)-hmin)/max(eps,hspan)); hold on; 
                 loglog(sp.kx(good),max(sp.SVeddy(good),eps),'--','Color',cc,'LineWidth',0.8+0.7*(height(ir)-hmin)/max(eps,hspan));
             end
             xlabel('k_x (cycles m^{-1})'); ylabel('S_{VV} (m^3 s^{-2})'); title([RUNS(idx(1)).crossSpec(is).name ' : V']);
@@ -448,7 +446,8 @@ function add_spread_legend(spreads,cmap)
         h(k)=plot(nan,nan,'o','Color',cmap(k,:),'MarkerFaceColor',cmap(k,:));
         lab{k}=sprintf('%g deg',spreads(k));
     end
-    legend(h,lab,'Location','bestoutside','Title','Directional spread');
+    %    legend(h,lab,'Location','bestoutside','Title','Directional spread');
+    legend(h,lab,'Location','bestoutside');
 end
 function s=run_label(R)
     s=sprintf('%s, H=%.2f m, spread=%g deg',R.meta.RUN,R.meta.height,R.meta.spread);

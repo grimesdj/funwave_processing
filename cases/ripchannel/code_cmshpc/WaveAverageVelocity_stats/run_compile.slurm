@@ -16,5 +16,5 @@ for dir in "${dirs[@]}"; do
        --partition=general\
        --mail-user=coastesthydro@gmail.com \
        --mail-type=BEGIN,END,FAIL          \
-        matlab_bg.sh compile_WaveAvgVelocity_stats.m compStats.out
+        /storage/cms/grimesdj_lab/grimesdj/matlab_bg.sh /storage/cms/grimesdj_lab/grimesdj/git/funwave/cases/ripchannel/code_cmshpc/WaveAverageVelocity_stats/main.m compStats.out
 done

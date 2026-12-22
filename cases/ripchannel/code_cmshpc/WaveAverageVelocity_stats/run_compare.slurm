@@ -16,5 +16,5 @@ for dir in "${dirs[@]}"; do
        --partition=general\
        --mail-user=coastesthydro@gmail.com \
        --mail-type=BEGIN,END,FAIL          \
-        matlab_bg.sh compare_WaveAvgVelocity_stats.m plotStats.out
+       /storage/cms/grimesdj_lab/grimesdj/matlab_bg.sh compare_WaveAvgVelocity_stats.m plotStats.out
 done
