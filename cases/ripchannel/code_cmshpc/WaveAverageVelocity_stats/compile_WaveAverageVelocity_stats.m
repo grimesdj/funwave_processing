@@ -1,6 +1,7 @@
-%% compile_WaveAverageVelocity_stats_RS.m
-% Compile rip-current, feeder-current, kinetic-energy and spatial-spectrum
-% statistics from FUNWAVE-TVD rotational velocity decompositions.
+%% compile_WaveAverageVelocity_stats_pooled.m
+% Compile one case-level record per FUNWAVE-TVD simulation.
+% Statistics are later pooled by channel scale and profile class; no exact
+% geometry-key grouping is used.
 %
 % Assumptions:
 %   Urot_mean, Vrot_mean : time-mean rotational velocity [Ny,Nx]
@@ -24,8 +25,8 @@ cfg.rootDIR = '/scratch/grimesdj/ripchannel/';
 cfg.CASES   = {'spreadRip','gapRip','gapRip1','highRip','highRip1'};
 cfg.makePlots = true;
 cfg.savePerCaseMat = true;
-cfg.zeroSpreadTolerance = 1;       % deg, used later by comparison script
-cfg.channelHalfLengthFactor = 2;   % existing mask was |y-Ly/2| < info.lc
+cfg.referenceSpreadMax = 1;       % deg; sigma_theta=1 is nominal low-spread reference
+cfg.channelHalfLengthFactor = 2;   % retained current mask; methods PDF describes |y-y0| < lc
 cfg.feederInnerFactor = 2.0;   % bands immediately outside channel mask
 cfg.feederOuterFactor = sqrt(8);
 cfg.spectralSmoothBins = 1;        % 1 = no smoothing; increase cautiously
@@ -143,10 +144,14 @@ for icase = 1:numel(cfg.CASES)
         meta.x_breakpoint = getfield_default(info,'x_breakpoint',NaN);
         meta.x_shoreline_mean = mean(getfield_default(info,'x_shoreline',NaN),'omitnan');
 
-        % Geometry identifier excludes incident wave conditions, so that
-        % zero-spread and spread cases with identical bathymetry group together.
-        meta.geometryKey = sprintf('%s_xc%.3f_wc%.3f_ac%.3f_lc%.3f_rc%.3f', ...
-            meta.gridName,meta.xc,meta.wc,meta.ac,meta.lc,meta.rc);
+        % Broad morphology labels replace exact geometry-key grouping.
+        [meta.morphology,meta.featurePosition,meta.profileClass] = ...
+            classify_rip_grid(meta.gridName);
+        % Prescribed geometric convergence measures. x0=50 m is the
+        % nominal zero-depth intercept in the domain description.
+        meta.convergenceRatio_x0 = safe_ratio_local(meta.xc-50,meta.lc);
+        meta.convergenceRatio_shoreline = safe_ratio_local( ...
+            meta.xc-meta.x_shoreline_mean,meta.lc);
 
         % Wet mask and total (mean + eddy) wave-averaged velocity.
         H = dep + ETA;
@@ -184,10 +189,7 @@ for icase = 1:numel(cfg.CASES)
             [~,iyc]=min(abs(y-y0)); channelMask=max(1,iyc-1):min(Ny,iyc+1); channelMask=logical(accumarray(channelMask(:),1,[Ny 1])>0);
         end
         % Feeder bands are exactly as configured in the supplied script.
-        % Note: cfg.feederInnerFactor=sqrt(8) is greater than
-        % cfg.feederOuterFactor=2, so the first inequalities are empty and
-        % the existing two-grid-row fallback below is used. Bounds are not
-        % silently reordered or changed here.
+        % The configured bounds are inner=2*lc and outer=sqrt(8)*lc.
         yin1=cfg.feederInnerFactor*meta.lc; yin2=cfg.feederOuterFactor*meta.lc;
         yLowMask = (y >= y0-yin2) & (y < y0-yin1);
         yHighMask= (y > y0+yin1) & (y <= y0+yin2);
@@ -243,10 +245,16 @@ for icase = 1:numel(cfg.CASES)
         hqRipY_crest_t = H(:,iCrest,:).^2 .* max(Utotal(:,iCrest,:),0);
         qRipY_BP_t     = H(:,iBP,:) .* max(Utotal(:,iBP,:),0);
         hqRipY_BP_t    = H(:,iBP,:).^2 .* max(Utotal(:,iBP,:),0);
+        % Also retain signed and onshore-directed section transport. The
+        % legacy Qrip_crest below is offshore-only, not a signed net flux.
+        qRipY_signed_crest_t = H(:,iCrest,:) .* Utotal(:,iCrest,:);
+        qRipY_onshore_crest_t = H(:,iCrest,:) .* max(-Utotal(:,iCrest,:),0);
         qRipY_crest  = mean(qRipY_crest_t,3,'omitnan');
         hqRipY_crest = mean(hqRipY_crest_t,3,'omitnan');
         qRipY_BP     = mean(qRipY_BP_t,3,'omitnan');
         hqRipY_BP    = mean(hqRipY_BP_t,3,'omitnan');
+        qRipY_signed_crest = mean(qRipY_signed_crest_t,3,'omitnan');
+        qRipY_onshore_crest = mean(qRipY_onshore_crest_t,3,'omitnan');
 
         % Restrict rip transport statistics to the SAME channelMask used
         % for uRip(t); this does not alter the user's channel-mask bounds.
@@ -256,8 +264,12 @@ for icase = 1:numel(cfg.CASES)
         hqRipCrest = hqRipY_crest(channelMask);
         qRipBP = qRipY_BP(channelMask);
         hqRipBP = hqRipY_BP(channelMask);
-        Qrip_crest = sum(qRipCrest(:).*dyRip(:),'omitnan');
+        Qrip_crest = sum(qRipCrest(:).*dyRip(:),'omitnan'); % offshore-only
         Qrip_BP    = sum(qRipBP(:).*dyRip(:),'omitnan');
+        qRipSignedChannel = qRipY_signed_crest(channelMask);
+        qRipOnshoreChannel = qRipY_onshore_crest(channelMask);
+        Qrip_net_crest = sum(qRipSignedChannel(:).*dyRip(:),'omitnan');
+        Qrip_onshore_crest = sum(qRipOnshoreChannel(:).*dyRip(:),'omitnan');
         Hr_crest = safe_weighted_mean(hqRipCrest,dyRip,qRipCrest);
         Hr_BP    = safe_weighted_mean(hqRipBP,dyRip,qRipBP);
         WripY_transport_crest = equivalent_transport_width(yRip,qRipCrest);
@@ -280,6 +292,7 @@ for icase = 1:numel(cfg.CASES)
 
         % Geometry is diagnostic only; it is not applied to Uscale or cRip.
         geometryWidthRatio = WfeederX / WripY_crest;
+        % Sole transport-equivalent width ratio used downstream: feeder / rip.
         geometryWidthRatio_transport = WfeederX_transport / WripY_transport_crest;
         geometryDepthRatio = Hf / Hr_crest;
         % Depth x FWHM width ratio is an approximate cross-sectional-area
@@ -287,11 +300,26 @@ for icase = 1:numel(cfg.CASES)
         % through q=H|u| and must NOT be multiplied by H again.
         geometryDepthWidthRatio = (Hf*WfeederX) / (Hr_crest*WripY_crest);
         geometryTransportRatio = geometryWidthRatio_transport;
+        % Transport-area ratio: (H_feeder W_feeder,Q)/(H_rip W_rip,Q).
+        geometryAreaRatio_transport = safe_ratio_local( ...
+            Hf*WfeederX_transport,Hr_crest*WripY_transport_crest);
         if isfinite(Qrip_crest) && Qrip_crest>0
-            transportClosure = Qfeeder / Qrip_crest;
+            transportClosure = Qfeeder / Qrip_crest; % legacy positive-part closure
         else
             transportClosure = NaN;
         end
+        if isfinite(Qrip_net_crest) && Qrip_net_crest>0
+            transportClosureNet = Qfeeder / Qrip_net_crest;
+        else
+            transportClosureNet = NaN;
+        end
+        % Transport-effective speeds; these are distinct from pointwise
+        % maxima and are defined to close the measured section transports.
+        uFeeder_transport = safe_ratio_local( ...
+            Qfeeder,Hf*WfeederX_transport);
+        uRip_transport = safe_ratio_local( ...
+            Qrip_crest,Hr_crest*WripY_transport_crest);
+        uFeeder_peak = max(vFeeder_vs_x,[],'omitnan');
 
         % 4) Domain-integrated depth-weighted mean and eddy kinetic energy.
         dx = coordinate_widths(x); dy = coordinate_widths(y);
@@ -366,19 +394,36 @@ for icase = 1:numel(cfg.CASES)
         R.WripY_transport_BP=WripY_transport_BP;
         R.WfeederX_transport=WfeederX_transport;
         R.Hr_crest=Hr_crest; R.Hr_BP=Hr_BP; R.Hf=Hf;
-        R.Qrip_crest=Qrip_crest; R.Qrip_BP=Qrip_BP; R.Qfeeder=Qfeeder;
+        R.Qrip_crest=Qrip_crest; % offshore-directed positive-part transport
+        R.Qrip_offshore_crest=Qrip_crest;
+        R.Qrip_net_crest=Qrip_net_crest;
+        R.Qrip_onshore_crest=Qrip_onshore_crest;
+        R.Qrip_BP=Qrip_BP; R.Qfeeder=Qfeeder;
         R.qRipY_crest=qRipY_crest; R.qRipY_crest_channel=qRipCrest;
+        R.qRipY_signed_crest=qRipY_signed_crest;
+        R.qRipY_onshore_crest=qRipY_onshore_crest;
         R.yRip_channel=yRip; R.qRipY_BP=qRipY_BP; R.qFeederX=qFeederX;
         R.geometryWidthRatio=geometryWidthRatio;
-        R.geometryWidthRatio_transport=geometryWidthRatio_transport;
+        R.geometryWidthRatio_transport=geometryWidthRatio_transport; % Wfeeder/Wrip
         R.geometryDepthRatio=geometryDepthRatio;
         R.geometryDepthWidthRatio=geometryDepthWidthRatio;
         R.geometryTransportRatio=geometryTransportRatio;
+        R.geometryAreaRatio_transport=geometryAreaRatio_transport; % (Hf Wf)/(Hr Wr)
         R.transportClosure=transportClosure;
+        R.transportClosureNet=transportClosureNet;
+        R.uFeeder_peak=uFeeder_peak;
+        R.uFeeder_transport=uFeeder_transport;
+        R.uRip_transport=uRip_transport;
         R.domainMKE=domainMKE; R.domainEKE=domainEKE; R.domainKE=domainKE;
         R.domainMKE_areaMean=domainMKE_areaMean; R.domainEKE_areaMean=domainEKE_areaMean;
         R.channelMKE=channelMKE; R.channelEKE=channelEKE;
-        R.Uscale0=Uscale0; R.alongSpec=alongSpec; R.crossSpec=crossSpec;
+        R.Uscale0=Uscale0;
+        R.cRip_i=safe_ratio_local(uRip,Uscale0);
+        R.cSigmaRip_i=safe_ratio_local(sigmaRip,Uscale0);
+        R.cRipTransport_i=safe_ratio_local(uRip_transport,Uscale0);
+        R.cFeederTransport_i=safe_ratio_local(uFeeder_transport,Uscale0);
+        R.CVRip=safe_ratio_local(sigmaRip,uRip);
+        R.alongSpec=alongSpec; R.crossSpec=crossSpec;
         R.xStations=xStations; R.stationNames=stationNames;
         R.yCenter=y0; R.channelMask=channelMask; R.yLowMask=yLowMask; R.yHighMask=yHighMask;
         R.Umean=UmeanWet; R.Vmean=VmeanWet;
@@ -411,7 +456,7 @@ end
 % Combined archive expected by comparison script.
 metaSummary = struct('created',datestr(now),'nRuns',numel(RUNS),'rootDIR',cfg.rootDIR); %#ok<NASGU>
 save(fullfile(cfg.matDIR,cfg.outputMatName),'RUNS','cfg','metaSummary','-v7.3');
-fprintf('\nProcessed %d runs. Combined archive: %s\n',numel(RUNS),fullfile(cfg.matDIR,cfg.outputMatName));
+fprintf('\nProcessed %d runs. Case-level archive: %s\n',numel(RUNS),fullfile(cfg.matDIR,cfg.outputMatName));
 
 %% =========================== LOCAL FUNCTIONS ==========================
 function meta=decode_run_parameters(runName)
@@ -425,6 +470,30 @@ function meta=decode_run_parameters(runName)
     meta.period=str2double(tok{3});
     meta.spread=str2double(tok{4});
     meta.direction=str2double(tok{5});
+end
+
+function [morphology,position,profileClass]=classify_rip_grid(gridName)
+    g=lower(char(gridName));
+    if startsWith(g,'bar1rip')
+        morphology='bar'; position='onshore';
+    elseif startsWith(g,'ter1rip')
+        morphology='terrace'; position='onshore';
+    elseif startsWith(g,'barrip')
+        morphology='bar'; position='offshore';
+    elseif startsWith(g,'terrip')
+        morphology='terrace'; position='offshore';
+    else
+        morphology='unknown'; position='unknown';
+    end
+    profileClass=[morphology '_' position];
+end
+
+function r=safe_ratio_local(a,b)
+    if ~isscalar(a) || ~isscalar(b) || ~isfinite(a) || ~isfinite(b) || abs(b)<eps
+        r=NaN;
+    else
+        r=a/b;
+    end
 end
 
 function value=getfield_default(s,name,defaultValue)
@@ -613,10 +682,13 @@ function make_case_figures(R,outDir,cfg)
         '$H_r=%.2f~\\mathrm{m}$; $H_f=%.2f~\\mathrm{m}$\n' ...
         '$W_f/W_r$ (FWHM)=%.3f\n' ...
         '$W_f/W_r$ (transport)=%.3f\n' ...
-        '$(H_f W_{f,FWHM})/(H_r W_{r,FWHM})$=%.3f \n $Q_{feeder}/Q_{rip}$=%.3f'], ...
+        '$(H_f W_{f,FWHM})/(H_r W_{r,FWHM})$=%.3f\n' ...
+        '$Q_{r,off}=%.3f; Q_{r,net}=%.3f~[m^3/s]$\n' ...
+        '$Q_f/Q_{r,off}=%.3f; Q_f/Q_{r,net}=%.3f$'], ...
         R.uRip,R.sigmaRip,R.uRip_BP,R.sigmaRip_BP, ...
         R.WripY_crest,R.WfeederX,R.WripY_transport_crest,R.WfeederX_transport, ...
-        R.Hr_crest,R.Hf,R.geometryWidthRatio,R.geometryWidthRatio_transport,R.geometryDepthWidthRatio,R.transportClosure);
+        R.Hr_crest,R.Hf,R.geometryWidthRatio,R.geometryWidthRatio_transport,R.geometryDepthWidthRatio, ...
+        R.Qrip_offshore_crest,R.Qrip_net_crest,R.transportClosure,R.transportClosureNet);
     text(0.05,0.95,txt,'Units','normalized','VerticalAlignment','top','FontSize',12,'interpreter','latex');
     sgtitle(titleTag,'Interpreter','none'); exportgraphics(f,fullfile(outDir,[runTag '_rip_feeder_KE.png']),'Resolution',220); close(f);
 
