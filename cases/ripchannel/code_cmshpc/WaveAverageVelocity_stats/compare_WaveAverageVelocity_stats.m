@@ -3,12 +3,13 @@
 %
 % This script deliberately avoids exact geometryKey / uniqueGeometryKeys
 % grouping. Each simulation remains one observation. Pooled through-origin
-% fits are formed by channel scale and broad profile class:
-%   all, bar, terrace, bar_offshore, bar_onshore,
-%   terrace_offshore, terrace_onshore.
+% least-squares coefficient estimates are formed by channel scale and broad profile class:
+%   all, bar, terrace. Individual cases retain morphology and position
+%   labels for descriptive case-level plots.
 %
-% The sigma_theta=1 deg subset is used as a low-spread reference fit for directional-
-% spread residuals. A second coefficient using all spreads is also reported.
+% The sigma_theta=1 deg subset supplies a low-spread reference coefficient
+% for descriptive residual plots. A second pooled coefficient using all spreads
+% is also reported. No exploratory regression models or trend fits are performed.
 
 clearvars; close all; clc;
 
@@ -107,11 +108,9 @@ RunSummary = table(CaseName,RunName,GridName,Morphology,Position,ProfileClass, .
     uFeederPeak_mps,uFeederTransport_mps,uRipTransport_mps, ...
     cRipTransport_i,cFeederTransport_i,DomainMKE,DomainEKE);
 
-%% -------------------------- POOLED FITS ------------------------------
-% The broad profile classes preserve the meaningful bar/terrace and
-% offshore/onshore contrasts without requiring exact geometry matches.
-% For now, focus on either all or bar vs terrace, but can extend this to:
-% "bar_offshore","bar_onshore","terrace_offshore","terrace_onshore" 
+%% -------------------- POOLED COEFFICIENT SUMMARIES -------------------
+% The selected broad groups are all, bar, and terrace. Offshore/onshore
+% position remains in RunSummary for descriptive stratification.
 groupNames = ["all","bar","terrace"];
 PoolSummary = build_pool_summary(RunSummary,groupNames,referenceSpreadMax);
 lowRef = PoolSummary.Nref < 3 & PoolSummary.GroupClass ~= "all";
@@ -121,11 +120,15 @@ end
 
 % Attach reference-pool normalized residuals to each case. This is the
 % primary diagnostic for a directional-spread departure from the sigma=1
-% reference relationship at the same lc and profile class.
+% reference relationship at the same lc and broad morphology.
 cRip_ref_norm = nan(nRun,1); cSigma_ref_norm = nan(nRun,1);
 for i = 1:nRun
-    k = find(PoolSummary.GroupClass == Morphology(i) & ... %% change to ProfileClass to do Onshore/offshore comparison
+    k = find(PoolSummary.GroupClass == Morphology(i) & ...
              abs(PoolSummary.ChannelLength_m-ChannelLength_m(i)) < 1e-8,1);
+    if isempty(k)
+        k = find(PoolSummary.GroupClass == "all" & ...
+                 abs(PoolSummary.ChannelLength_m-ChannelLength_m(i)) < 1e-8,1);
+    end
     if ~isempty(k) && isfinite(PoolSummary.cp_ref(k)) && PoolSummary.cp_ref(k)>0
         cRip_ref_norm(i) = uRip_mps(i)/(PoolSummary.cp_ref(k)*UscaleMoulton(i));
     end
@@ -140,97 +143,39 @@ RunSummary.cSigma_ref_normalized = cSigma_ref_norm;
 RunSummary.QripOffshore_over_Umoulton_Hr_Wr = ...
     QripOffshore_m3s ./ (UscaleMoulton .* Hrip_m .* WripQ_m);
 
-% Log-log power-law summaries c_p = A * lc^b, using reference fits.
-PowerLawSummary = build_powerlaw_summary(PoolSummary, ...
-    groupNames);
-
-%% -------------------- MULTIVARIATE DIAGNOSTICS -----------------------
-% The primary spread model controls for spread level, channel length, broad
-% morphology, cross-shore feature position and incident Hs. The transport-
-% width ratio is examined separately because it is a flow-derived response
-% and may itself change with directional spread.
-Models = struct(); ModelText = '';
-if exist('fitlm','file') == 2
-    Tmodel = RunSummary;
-    Tmodel.logLc = nan(height(Tmodel),1);
-    q = isfinite(Tmodel.ChannelLength_m) & Tmodel.ChannelLength_m>0;
-    Tmodel.logLc(q) = log(Tmodel.ChannelLength_m(q));
-    Tmodel.log_cRip = nan(height(Tmodel),1);
-    q = isfinite(Tmodel.cRip_i) & Tmodel.cRip_i>0;
-    Tmodel.log_cRip(q) = log(Tmodel.cRip_i(q));
-    Tmodel.log_cSigma = nan(height(Tmodel),1);
-    q = isfinite(Tmodel.cSigmaRip_i) & Tmodel.cSigmaRip_i>0;
-    Tmodel.log_cSigma(q) = log(Tmodel.cSigmaRip_i(q));
-    Tmodel.log_Qrip_norm = nan(height(Tmodel),1);
-    q = isfinite(Tmodel.QripOffshore_over_Umoulton_Hr_Wr) & ...
-        Tmodel.QripOffshore_over_Umoulton_Hr_Wr>0;
-    Tmodel.log_Qrip_norm(q) = log(Tmodel.QripOffshore_over_Umoulton_Hr_Wr(q));
-    Tmodel.SpreadClass = categorical(Tmodel.Spread_deg);
-    Tmodel.Morphology = categorical(Tmodel.Morphology);
-    Tmodel.Position = categorical(Tmodel.Position);
-    good = isfinite(Tmodel.log_cRip) & isfinite(Tmodel.logLc) & ...
-        isfinite(Tmodel.Spread_deg) & isfinite(Tmodel.Hs_m);
-    if nnz(good) >= 10
-        Models.meanRip = fitlm(Tmodel(good,:), ...
-            'log_cRip ~ SpreadClass + logLc + Hs_m + Morphology + Position');
-        ModelText = [ModelText sprintf('\n=== Mean rip response: log(cRip_i) ===\n%s\n',evalc('disp(Models.meanRip)'))];
-    end
-    good = isfinite(Tmodel.log_cSigma) & isfinite(Tmodel.logLc) & ...
-        isfinite(Tmodel.Spread_deg) & isfinite(Tmodel.Hs_m);
-    if nnz(good) >= 10
-        Models.pulsing = fitlm(Tmodel(good,:), ...
-            'log_cSigma ~ SpreadClass + logLc + Hs_m + Morphology + Position');
-        ModelText = [ModelText sprintf('\n=== Pulsing response: log(cSigma_i) ===\n%s\n',evalc('disp(Models.pulsing)'))];
-    end
-    good = isfinite(Tmodel.Qrip_m3s) & isfinite(Tmodel.logLc) & ...
-        isfinite(Tmodel.Spread_deg) & isfinite(Tmodel.Hs_m);
-    if nnz(good) >= 10
-        Models.ripTransport = fitlm(Tmodel(good,:), ...
-            'Qrip_m3s ~ SpreadClass + logLc + Hs_m + Morphology + Position');
-        ModelText = [ModelText sprintf('\n=== Signed net rip transport: Qrip_net ===\n%s\n',evalc('disp(Models.ripTransport)'))];
-    end
-    good = isfinite(Tmodel.log_Qrip_norm) & isfinite(Tmodel.logLc) & ...
-        isfinite(Tmodel.Spread_deg) & isfinite(Tmodel.Hs_m);
-    if nnz(good) >= 10
-        Models.normalizedRipTransport = fitlm(Tmodel(good,:), ...
-            'log_Qrip_norm ~ SpreadClass + logLc + Hs_m + Morphology + Position');
-        ModelText = [ModelText sprintf('\n=== Normalized offshore transport: log(Qrip_offshore/(Um Hr Wr)) ===\n%s\n', ...
-            evalc('disp(Models.normalizedRipTransport)'))];
-    end
-else
-    warning('fitlm is unavailable. Pooled tables and graphics will still be produced, but multivariate regression models were skipped.');
-end
-
 %% --------------------------- EXPORT -----------------------------------
 writetable(RunSummary,fullfile(compFigDIR,'run_case_level_summary.csv'));
 writetable(PoolSummary,fullfile(compFigDIR,'pooled_scaling_coefficients.csv'));
-writetable(PowerLawSummary,fullfile(compFigDIR,'pooled_cRip_powerlaw_trends.csv'));
-if ~isempty(ModelText)
-    fid=fopen(fullfile(compFigDIR,'multivariate_model_summaries.txt'),'w');
-    if fid>=0, fprintf(fid,'%s',ModelText); fclose(fid); end
-end
 save(fullfile(outDIR,'ComparisonStats_pooled.mat'),'RUNS','RunSummary', ...
-    'PoolSummary','PowerLawSummary','Models','referenceSpreadMax','-v7.3');
+    'PoolSummary','referenceSpreadMax','-v7.3');
 
 %% ---------------------------- FIGURES --------------------------------
 if makePlots
-    profileClasses = ["all","bar","terrace"];% ["bar_offshore","bar_onshore","terrace_offshore","terrace_onshore"];
-    markers = {'o','s','d'}; %{'o','s','d','^'};
-    colors = cmocean('thermal',(numel(profileClasses)+1));
-    colors = colors(1:end-1,:);
+    poolGroups = groupNames;
+    markers = {'o','s','d','^','v','>','<'};
+    colors = lines(numel(poolGroups));
+    morphologyClasses = ["bar","terrace"];
+    morphologyMarkers = {'o','s'};
+    morphologyColors = lines(numel(morphologyClasses));
 
-    % 1. Pooled c_p against channel scale: reference and all-spread fits.
+    % 1. Pooled c_p against channel scale: reference and all-spread coefficients.
     f=figure('Visible',graphicsVisible,'Color','w','Position',[100 100 1100 500]);
     tiledlayout(f,1,2,'TileSpacing','compact','Padding','compact');
     for ip=1:2
         nexttile; hold on; grid on; box on;
-        for j=1:numel(profileClasses)
-            q=PoolSummary(PoolSummary.GroupClass==profileClasses(j),:);
-            q=q(isfinite(q.cp_ref)&q.cp_ref>0,:);
-            if ip==1, yy=q.cp_ref; ttl='Reference spread fits (sigma_theta <= 1 deg)';
-            else, yy=q.cp_all; ttl='Pooled fits using all directional spreads'; end
-            plot(q.ChannelLength_m,yy,markers{j},'Color',colors(j,:), ...
-                'MarkerFaceColor',colors(j,:),'MarkerSize',7,'DisplayName',profileClasses(j));
+        for j=1:numel(poolGroups)
+            q=PoolSummary(PoolSummary.GroupClass==poolGroups(j),:);
+            if ip==1
+                good=isfinite(q.cp_ref)&q.cp_ref>0;
+                yy=q.cp_ref(good); xx=q.ChannelLength_m(good);
+                ttl='Reference-spread pooled coefficients (sigma_theta <= 1 deg)';
+            else
+                good=isfinite(q.cp_all)&q.cp_all>0;
+                yy=q.cp_all(good); xx=q.ChannelLength_m(good);
+                ttl='Pooled coefficients using all directional spreads';
+            end
+            plot(xx,yy,markers{j},'Color',colors(j,:), ...
+                'MarkerFaceColor',colors(j,:),'MarkerSize',7,'DisplayName',poolGroups(j));
         end
         set(gca,'XScale','linear'); xlabel('Channel Gaussian scale l_c (m)');
         ylabel('Pooled c_{Rip}'); title(ttl); legend('Location','best');
@@ -242,8 +187,8 @@ if makePlots
     tiledlayout(f,1,3,'TileSpacing','compact','Padding','compact');
     for ip=1:3
         nexttile; hold on; grid on; box on;
-        for j=1:numel(profileClasses)
-            q=PoolSummary(PoolSummary.GroupClass==profileClasses(j),:);
+        for j=1:numel(poolGroups)
+            q=PoolSummary(PoolSummary.GroupClass==poolGroups(j),:);
             switch ip
                 case 1, xx=q.meanWfeeder_over_Wrip; xl='W_{feeder,Q}/W_{rip,Q}';
                 case 2, xx=q.meanAreaRatio_f_over_r; xl='(H_f W_{f,Q})/(H_r W_{r,Q})';
@@ -251,7 +196,7 @@ if makePlots
             end
             good=isfinite(xx)&isfinite(q.cp_ref)&q.cp_ref>0;
             plot(xx(good),q.cp_ref(good),markers{j},'Color',colors(j,:), ...
-                'MarkerFaceColor',colors(j,:),'MarkerSize',7,'DisplayName',profileClasses(j));
+                'MarkerFaceColor',colors(j,:),'MarkerSize',7,'DisplayName',poolGroups(j));
         end
         xlabel(xl); ylabel('Reference pooled c_{Rip}');
         title('Transport / geometric diagnostic');
@@ -262,12 +207,12 @@ if makePlots
 
     % Transport-effective velocity coefficient versus the transport-area ratio.
     f=figure('Visible',graphicsVisible,'Color','w','Position',[100 100 850 550]); hold on; grid on; box on;
-    for j=1:numel(profileClasses)
-        q=PoolSummary(PoolSummary.GroupClass==profileClasses(j),:);
+    for j=1:numel(poolGroups)
+        q=PoolSummary(PoolSummary.GroupClass==poolGroups(j),:);
         good=isfinite(q.meanAreaRatio_f_over_r) & isfinite(q.cpTransport_ref) & q.cpTransport_ref>0;
         plot(q.meanAreaRatio_f_over_r(good),q.cpTransport_ref(good),markers{j}, ...
             'Color',colors(j,:),'MarkerFaceColor',colors(j,:),'MarkerSize',7, ...
-            'DisplayName',profileClasses(j));
+            'DisplayName',poolGroups(j));
     end
     xlabel('(H_f W_{f,Q})/(H_r W_{r,Q})');
     ylabel('Pooled c_{Rip,transport}');
@@ -292,19 +237,21 @@ if makePlots
     f=figure('Visible',graphicsVisible,'Color','w','Position',[100 100 1100 500]);
     tiledlayout(f,1,2,'TileSpacing','compact','Padding','compact');
     nexttile; hold on; grid on; box on;
-    for j=1:numel(profileClasses)
-        q=RunSummary.ProfileClass==profileClasses(j) & isfinite(RunSummary.cRip_ref_normalized);
-        plot(RunSummary.Spread_deg(q),RunSummary.cRip_ref_normalized(q),markers{j}, ...
-            'Color',colors(j,:),'MarkerFaceColor',colors(j,:),'DisplayName',profileClasses(j));
+    for j=1:numel(morphologyClasses)
+        q=RunSummary.Morphology==morphologyClasses(j) & isfinite(RunSummary.cRip_ref_normalized);
+        plot(RunSummary.Spread_deg(q),RunSummary.cRip_ref_normalized(q),morphologyMarkers{j}, ...
+            'Color',morphologyColors(j,:),'MarkerFaceColor',morphologyColors(j,:), ...
+            'DisplayName',morphologyClasses(j));
     end
     yline(1,'k--'); xlabel('Directional spread (deg)');
     ylabel('u_{Rip}/(c_{p,ref} U_{Moulton})'); title('Mean rip response relative to reference');
     legend('Location','best');
     nexttile; hold on; grid on; box on;
-    for j=1:numel(profileClasses)
-        q=RunSummary.ProfileClass==profileClasses(j) & isfinite(RunSummary.cSigma_ref_normalized);
-        plot(RunSummary.Spread_deg(q),RunSummary.cSigma_ref_normalized(q),markers{j}, ...
-            'Color',colors(j,:),'MarkerFaceColor',colors(j,:),'DisplayName',profileClasses(j));
+    for j=1:numel(morphologyClasses)
+        q=RunSummary.Morphology==morphologyClasses(j) & isfinite(RunSummary.cSigma_ref_normalized);
+        plot(RunSummary.Spread_deg(q),RunSummary.cSigma_ref_normalized(q),morphologyMarkers{j}, ...
+            'Color',morphologyColors(j,:),'MarkerFaceColor',morphologyColors(j,:), ...
+            'DisplayName',morphologyClasses(j));
     end
     yline(1,'k--'); xlabel('Directional spread (deg)');
     ylabel('\sigma_{Rip}/(c_{\sigma,p,ref} U_{Moulton})'); title('Pulsing relative to reference');
@@ -315,18 +262,20 @@ if makePlots
     f=figure('Visible',graphicsVisible,'Color','w','Position',[100 100 1100 500]);
     tiledlayout(f,1,2,'TileSpacing','compact','Padding','compact');
     nexttile; hold on; grid on; box on;
-    for j=1:numel(profileClasses)
-        q=RunSummary.ProfileClass==profileClasses(j) & isfinite(RunSummary.Qrip_m3s);
-        plot(RunSummary.Spread_deg(q),RunSummary.Qrip_m3s(q),markers{j}, ...
-            'Color',colors(j,:),'MarkerFaceColor',colors(j,:),'DisplayName',profileClasses(j));
+    for j=1:numel(morphologyClasses)
+        q=RunSummary.Morphology==morphologyClasses(j) & isfinite(RunSummary.Qrip_m3s);
+        plot(RunSummary.Spread_deg(q),RunSummary.Qrip_m3s(q),morphologyMarkers{j}, ...
+            'Color',morphologyColors(j,:),'MarkerFaceColor',morphologyColors(j,:), ...
+            'DisplayName',morphologyClasses(j));
     end
     xlabel('Directional spread (deg)'); ylabel('Q_{rip,net} (m^3 s^{-1})');
     title('Signed net rip transport'); legend('Location','best');
     nexttile; hold on; grid on; box on;
-    for j=1:numel(profileClasses)
-        q=RunSummary.ProfileClass==profileClasses(j) & isfinite(RunSummary.Qfeeder_over_Qrip);
-        plot(RunSummary.Spread_deg(q),RunSummary.Qfeeder_over_Qrip(q),markers{j}, ...
-            'Color',colors(j,:),'MarkerFaceColor',colors(j,:),'DisplayName',profileClasses(j));
+    for j=1:numel(morphologyClasses)
+        q=RunSummary.Morphology==morphologyClasses(j) & isfinite(RunSummary.Qfeeder_over_Qrip);
+        plot(RunSummary.Spread_deg(q),RunSummary.Qfeeder_over_Qrip(q),morphologyMarkers{j}, ...
+            'Color',morphologyColors(j,:),'MarkerFaceColor',morphologyColors(j,:), ...
+            'DisplayName',morphologyClasses(j));
     end
     yline(1,'k--'); xlabel('Directional spread (deg)'); ylabel('Q_{feeder}/Q_{rip}');
     title('Feeder / rip transport closure'); legend('Location','best');
@@ -334,19 +283,30 @@ if makePlots
 
     % 5. Individual cRip_i values versus lc, with symbol identifying profile.
     f=figure('Visible',graphicsVisible,'Color','w','Position',[100 100 850 550]); hold on; grid on; box on;
-    for j=1:numel(profileClasses)
-        q=RunSummary.ProfileClass==profileClasses(j) & isfinite(RunSummary.cRip_i);
-        plot(RunSummary.ChannelLength_m(q),RunSummary.cRip_i(q),markers{j}, ...
-            'Color',colors(j,:),'MarkerFaceColor',colors(j,:),'DisplayName',profileClasses(j));
+    for j=1:numel(morphologyClasses)
+        q=RunSummary.Morphology==morphologyClasses(j) & isfinite(RunSummary.cRip_i);
+        plot(RunSummary.ChannelLength_m(q),RunSummary.cRip_i(q),morphologyMarkers{j}, ...
+            'Color',morphologyColors(j,:),'MarkerFaceColor',morphologyColors(j,:), ...
+            'DisplayName',morphologyClasses(j));
     end
     xlabel('Channel Gaussian scale l_c (m)'); ylabel('Case coefficient c_{Rip,i}=u_{Rip}/U_{Moulton}');
-    title('Case-level Moulton-normalized rip-current strength'); legend('Location','best');
+    title('Case-level Moulton-normalized rip-current strength (individual cases)'); legend('Location','best');
     exportgraphics(f,fullfile(compFigDIR,'case_cRip_i_vs_channel_length.png'),'Resolution',240); close(f);
+
+    % 6. Pooled alongshore spectra: cross-shore U at bar crest and alongshore
+    % V in the inner trough (where the alongshore flow is strongest).
+    make_pooled_alongshore_spectra(RUNS,RunSummary, ...
+        fullfile(compFigDIR,'pooled_alongshore_spectra_barcrest_trough.png'),graphicsVisible);
+
+    % 7. Domain-integrated MKE/EKE against U_Moulton^2. Point color denotes
+    % directional spread, marker denotes morphology, and size denotes Hs.
+    make_kinetic_energy_plot(RunSummary, ...
+        fullfile(compFigDIR,'domain_MKE_EKE_vs_Moulton_and_spread.png'),graphicsVisible);
 end
 
 fprintf('\nPooled comparison products saved in %s\n',compFigDIR);
 disp(PoolSummary);
-disp(PowerLawSummary);
+
 
 %% ------------------------- LOCAL FUNCTIONS ---------------------------
 function P = build_pool_summary(T,groupNames,spreadTol)
@@ -412,25 +372,144 @@ function mask=group_mask(T,groupName)
     end
 end
 
-function P=build_powerlaw_summary(PoolSummary,groupNames)
-    rows=struct([]); nr=0;
-    for ig=1:numel(groupNames)
-        q=PoolSummary(PoolSummary.GroupClass==groupNames(ig) & ...
-            isfinite(PoolSummary.cp_ref) & PoolSummary.cp_ref>0 & ...
-            PoolSummary.ChannelLength_m>0,:);
-        nr=nr+1;
-        rows(nr).GroupClass=groupNames(ig);
-        rows(nr).NChannelScales=height(q);
-        if height(q)>=2
-            b=polyfit(log(q.ChannelLength_m),log(q.cp_ref),1);
-            rows(nr).Exponent_b=b(1);
-            rows(nr).Prefactor_A=exp(b(2));
+function make_kinetic_energy_plot(T,outFile,visible)
+% Descriptive two-panel scatter only: no slopes, regressions, or fitted lines.
+% Hs is represented by marker size; spread by color; morphology by marker.
+    good = isfinite(T.UscaleMoulton) & T.UscaleMoulton>0 & ...
+        isfinite(T.Spread_deg) & isfinite(T.Hs_m);
+    spreads = unique(T.Spread_deg(good));
+    if isempty(spreads)
+        warning('No valid U_Moulton/spread values; skipping kinetic-energy plot.');
+        return
+    end
+    cmap = lines(numel(spreads));
+    hVals = T.Hs_m(good);
+    hMin = min(hVals); hMax = max(hVals);
+    if hMax>hMin
+        markerSizes = 5 + 5*(T.Hs_m-hMin)/(hMax-hMin);
+    else
+        markerSizes = 7*ones(height(T),1);
+    end
+    morphs = ["bar","terrace"];
+    morphMarkers = {'o','s'};
+    f=figure('Visible',visible,'Color','w','Position',[100 100 1150 500]);
+    tiledlayout(f,1,2,'TileSpacing','compact','Padding','compact');
+    x=T.UscaleMoulton.^2;
+    for ip=1:2
+        nexttile; hold on; grid on; box on;
+        if ip==1
+            response=T.DomainMKE; ttl='Domain-integrated mean kinetic energy';
         else
-            rows(nr).Exponent_b=NaN;
-            rows(nr).Prefactor_A=NaN;
+            response=T.DomainEKE; ttl='Domain-integrated eddy kinetic energy';
+        end
+        for is=1:numel(spreads)
+            for im=1:numel(morphs)
+                q=good & T.Spread_deg==spreads(is) & T.Morphology==morphs(im) & ...
+                    isfinite(response) & response>0;
+                if any(q)
+                    for ii=find(q(:)).'
+                        plot(x(ii),response(ii),morphMarkers{im}, ...
+                            'Color',cmap(is,:),'MarkerFaceColor',cmap(is,:), ...
+                            'MarkerSize',markerSizes(ii),'HandleVisibility','off');
+                    end
+                end
+            end
+        end
+        set(gca,'XScale','log','YScale','log');
+        xlabel('U_{Moulton}^2 (m^2 s^{-2})');
+        if ip==1, ylabel('MKE (m^5 s^{-2})'); else, ylabel('EKE (m^5 s^{-2})'); end
+        title(ttl);
+        hLeg=gobjects(numel(spreads)+numel(morphs),1);
+        lab=cell(size(hLeg));
+        for is=1:numel(spreads)
+            hLeg(is)=plot(nan,nan,'o','Color',cmap(is,:),'MarkerFaceColor',cmap(is,:));
+            lab{is}=sprintf('spread %.g deg',spreads(is));
+        end
+        for im=1:numel(morphs)
+            hLeg(numel(spreads)+im)=plot(nan,nan,morphMarkers{im},'Color','k','MarkerFaceColor','k');
+            lab{numel(spreads)+im}=char(morphs(im));
+        end
+        legend(hLeg,lab,'Location','bestoutside');
+    end
+    sgtitle('Integrated kinetic energy versus Moulton forcing scale (marker size increases with H_s)');
+    exportgraphics(f,outFile,'Resolution',240); close(f);
+end
+
+function make_pooled_alongshore_spectra(RUNS,T,outFile,visible)
+% Median spectra across cases at each directional spread. U is sampled at
+% the bar crest; V is sampled in the inner trough. Solid/dashed denote mean
+% rotational field / time-varying rotational departures.
+    stationNames={'bar_crest','inner_trough'};
+    fieldMean={'SUmean','SVmean'};
+    fieldEddy={'SUeddy','SVeddy'};
+    varNames={'S_{UU}','S_{VV}'};
+    panelTitles={'Cross-shore velocity at bar crest','Alongshore velocity in inner trough'};
+    iRef=[]; kyRef=[];
+    for ir=1:numel(RUNS)
+        if ~isfield(RUNS(ir),'alongSpec') || isempty(RUNS(ir).alongSpec), continue; end
+        names={RUNS(ir).alongSpec.name};
+        is=find(strcmp(names,'bar_crest'),1);
+        if ~isempty(is)
+            kyRef=RUNS(ir).alongSpec(is).ky(:);
+            iRef=ir; break
         end
     end
-    P=struct2table(rows);
+    if isempty(iRef)
+        warning('No alongSpec bar_crest spectra found. Re-run the compiler or check its archive.');
+        return
+    end
+    kyRef=kyRef(isfinite(kyRef)&kyRef>0);
+    if isempty(kyRef)
+        warning('No positive alongshore wavenumbers found; skipping spectral plot.');
+        return
+    end
+    spreads=unique(T.Spread_deg(isfinite(T.Spread_deg)));
+    cmap=lines(numel(spreads));
+    f=figure('Visible',visible,'Color','w','Position',[100 100 1200 520]);
+    tiledlayout(f,1,2,'TileSpacing','compact','Padding','compact');
+    for ip=1:2
+        nexttile; hold on; grid on; box on;
+        for is=1:numel(spreads)
+            iMean=nan(numel(kyRef),0); iEddy=nan(numel(kyRef),0);
+            for ir=1:numel(RUNS)
+                if ir>height(T) || T.Spread_deg(ir)~=spreads(is), continue; end
+                if ~isfield(RUNS(ir),'alongSpec') || isempty(RUNS(ir).alongSpec), continue; end
+                names={RUNS(ir).alongSpec.name};
+                ista=find(strcmp(names,stationNames{ip}),1);
+                if isempty(ista), continue; end
+                S=RUNS(ir).alongSpec(ista);
+                if ~isfield(S,'ky') || ~isfield(S,fieldMean{ip}) || ~isfield(S,fieldEddy{ip}), continue; end
+                k=S.ky(:);
+                smRaw=S.(fieldMean{ip}); seRaw=S.(fieldEddy{ip});
+                sm=smRaw(:); se=seRaw(:);
+                good=isfinite(k)&k>0;
+                k=k(good); sm=sm(good); se=se(good);
+                if numel(k)<2, continue; end
+                % Interpolate only over the spectrum's native wavenumber range.
+                smi=interp1(k,sm,kyRef,'linear',NaN);
+                sei=interp1(k,se,kyRef,'linear',NaN);
+                iMean(:,end+1)=smi(:); %#ok<AGROW>
+                iEddy(:,end+1)=sei(:); %#ok<AGROW>
+            end
+            if ~isempty(iMean)
+                med=median(iMean,2,'omitnan');
+                good=isfinite(med)&med>0;
+                loglog(kyRef(good),med(good),'-','Color',cmap(is,:), ...
+                    'LineWidth',1.5,'DisplayName',sprintf('%.g deg mean (n=%d)',spreads(is),size(iMean,2)));
+            end
+            if ~isempty(iEddy)
+                med=median(iEddy,2,'omitnan');
+                good=isfinite(med)&med>0;
+                loglog(kyRef(good),med(good),'--','Color',cmap(is,:), ...
+                    'LineWidth',1.5,'DisplayName',sprintf('%.g deg eddy (n=%d)',spreads(is),size(iEddy,2)));
+            end
+        end
+        xlabel('Alongshore wavenumber k_y (cycles m^{-1})');
+        ylabel(varNames{ip}); title(panelTitles{ip});
+        legend('Location','bestoutside');
+    end
+    sgtitle('Median alongshore spectra pooled by directional spread (all profiles and H_s)');
+    exportgraphics(f,outFile,'Resolution',240); close(f);
 end
 
 function [morphology,position,profileClass]=classify_rip_grid(gridName)
